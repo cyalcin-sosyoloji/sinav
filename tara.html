@@ -74,9 +74,10 @@ select,input[type=text]{padding:9px;border:1px solid var(--bd);border-radius:10p
 
 <div class="ov" id="sh"><div class="sheet">
  <div class="rw"><b>PDF oluştur</b><button class="ib" id="shX" aria-label="Kapat">✕</button></div>
- <div class="rw"><div class="fld">Çözünürlük<select id="res"><option value="1000">Çok küçük (1000 px)</option><option value="1240" selected>Küçük (1240 px)</option><option value="1654">Net (1654 px)</option></select></div>
+ <div class="rw"><div class="fld">Çözünürlük<select id="res"><option value="1000">Çok küçük (1000 px)</option><option value="1240">Küçük (1240 px)</option><option value="1654" selected>Net (1654 px)</option><option value="2000">Çok net (2000 px)</option></select></div>
  <div class="fld">Leke temizleme<input id="sens" type="range" min="4" max="30" value="12"></div></div>
  <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="fix" checked> Kenar bul ve perspektifi düzelt</label>
+ <div class="fld">Görünüm<select id="mode"><option value="g" selected>Okunaklı (gri tonlu, önerilen)</option><option value="b">Siyah-beyaz (en küçük dosya)</option></select></div>
  <div class="fld">Dosya adı<input id="fn" type="text" value="sinav-kagitlari"></div>
  <div class="bar" id="bar"><i id="bi"></i></div><div id="st"></div>
  <button class="pri" id="pdf">PDF oluştur ve indir</button>
@@ -152,11 +153,14 @@ async function binarize(p,W,sens){
   var S=W+1,I=new Uint32Array(S*(H+1));
   for(var y=0;y<H;y++){var rs=0;for(var xx=0;xx<W;xx++){rs+=g[y*W+xx];I[(y+1)*S+xx+1]=I[y*S+xx+1]+rs}}
   var R=Math.max(6,W/22|0),k=1-sens/100,rb=(W+7)>>3,bits=new Uint8Array(rb*H).fill(255);
+  var hi=1-sens*0.006,lo=hi-0.45,LUT=new Uint8Array(1537),gray=new Uint8Array(N);
+  for(var li=0;li<=1536;li++){var tt=li/1024,ss=Math.min(1,Math.max(0,(tt-lo)/(hi-lo)));LUT[li]=Math.round(255*Math.pow(ss,1.5))}
   for(y=0;y<H;y++){var y0=Math.max(0,y-R),y1=Math.min(H,y+R+1);
     for(xx=0;xx<W;xx++){var x0=Math.max(0,xx-R),x1=Math.min(W,xx+R+1);
       var sm=I[y1*S+x1]-I[y0*S+x1]-I[y1*S+x0]+I[y0*S+x0],m=sm/((x1-x0)*(y1-y0));
-      if(g[y*W+xx]<m*k)bits[y*rb+(xx>>3)]&=~(0x80>>(xx&7));}}
-  return{w:W,h:H,rb:rb,bits:bits};
+      if(g[y*W+xx]<m*k)bits[y*rb+(xx>>3)]&=~(0x80>>(xx&7));
+      gray[y*W+xx]=LUT[Math.min(1536,(g[y*W+xx]*1024/(m||1))|0)];}}
+  return{w:W,h:H,rb:rb,bits:bits,gray:gray};
 }
 
 // ---------- küçük resimler ----------
@@ -164,7 +168,7 @@ var TQ=Promise.resolve();
 function thumb(p){TQ=TQ.then(async function(){
   var b=await binarize(p,220,+$('sens').value),cv=p.cv;cv.width=b.w;cv.height=b.h;
   var x=cv.getContext('2d'),im=x.createImageData(b.w,b.h);
-  for(var y=0;y<b.h;y++)for(var xx=0;xx<b.w;xx++){var v=(b.bits[y*b.rb+(xx>>3)]>>(7-(xx&7)))&1?255:0,o=(y*b.w+xx)*4;im.data[o]=im.data[o+1]=im.data[o+2]=v;im.data[o+3]=255}
+  for(var y=0;y<b.h;y++)for(var xx=0;xx<b.w;xx++){var v=b.gray[y*b.w+xx],o=(y*b.w+xx)*4;im.data[o]=im.data[o+1]=im.data[o+2]=v;im.data[o+3]=255}
   x.putImageData(im,0,0);
 }).catch(function(){})}
 function add(blob,quad){var p={blob:blob,rot:0,quad:quad||null,manual:!!quad,cv:document.createElement('canvas')};p.cv.width=220;p.cv.height=311;pages.push(p);thumb(p);render()}
@@ -272,10 +276,20 @@ $('pdf').onclick=async function(){
     for(var i=0;i<N;i++){
       setSt('İşleniyor: '+(i+1)+' / '+N);$('bi').style.width=(i/N*100)+'%';
       var b=await binarize(pages[i],W,sens);
-      var raw=new Uint8Array((b.rb+1)*b.h);
-      for(var y=0;y<b.h;y++){var o=y*(b.rb+1);raw[o]=2;for(var k=0;k<b.rb;k++)raw[o+1+k]=(b.bits[y*b.rb+k]-(y?b.bits[(y-1)*b.rb+k]:0))&255}
-      var z=await deflate(raw),pw=595,ph=Math.round(595*b.h/b.w*100)/100,base=3+i*3;
-      obj(base,'<</Type/XObject/Subtype/Image/Width '+b.w+'/Height '+b.h+'/ColorSpace/DeviceGray/BitsPerComponent 1/Filter/FlateDecode/DecodeParms<</Predictor 15/Colors 1/BitsPerComponent 1/Columns '+b.w+'>>/Length '+z.length+'>>',z);
+      var pw=595,ph=Math.round(595*b.h/b.w*100)/100,base=3+i*3;
+      if($('mode').value==='g'){
+        var gc=document.createElement('canvas');gc.width=b.w;gc.height=b.h;
+        var gx=gc.getContext('2d'),im=gx.createImageData(b.w,b.h),dd=im.data;
+        for(var j=0;j<b.gray.length;j++){var gv=b.gray[j];dd[j*4]=dd[j*4+1]=dd[j*4+2]=gv;dd[j*4+3]=255}
+        gx.putImageData(im,0,0);
+        var jb=await new Promise(function(r){gc.toBlob(r,'image/jpeg',.88)}),jz=new Uint8Array(await jb.arrayBuffer());
+        obj(base,'<</Type/XObject/Subtype/Image/Width '+b.w+'/Height '+b.h+'/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length '+jz.length+'>>',jz);
+      }else{
+        var raw=new Uint8Array((b.rb+1)*b.h);
+        for(var y=0;y<b.h;y++){var o=y*(b.rb+1);raw[o]=2;for(var k=0;k<b.rb;k++)raw[o+1+k]=(b.bits[y*b.rb+k]-(y?b.bits[(y-1)*b.rb+k]:0))&255}
+        var z=await deflate(raw);
+        obj(base,'<</Type/XObject/Subtype/Image/Width '+b.w+'/Height '+b.h+'/ColorSpace/DeviceGray/BitsPerComponent 1/Filter/FlateDecode/DecodeParms<</Predictor 15/Colors 1/BitsPerComponent 1/Columns '+b.w+'>>/Length '+z.length+'>>',z);
+      }
       var cs='q '+pw+' 0 0 '+ph+' 0 0 cm /Im Do Q';
       obj(base+1,'<</Length '+cs.length+'>>',enc(cs));
       obj(base+2,'<</Type/Page/Parent 2 0 R/MediaBox[0 0 '+pw+' '+ph+']/Resources<</XObject<</Im '+base+' 0 R>>>>/Contents '+(base+1)+' 0 R>>');
