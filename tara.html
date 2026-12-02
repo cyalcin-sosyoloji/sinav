@@ -75,11 +75,11 @@ select,input[type=text]{padding:9px;border:1px solid var(--bd);border-radius:10p
 
 <div class="ov" id="sh"><div class="sheet">
  <div class="rw"><b>PDF oluştur</b><button class="ib" id="shX" aria-label="Kapat">✕</button></div>
- <div class="rw"><div class="fld">Çözünürlük<select id="res"><option value="1000">Çok küçük (1000 px)</option><option value="1240">Küçük (1240 px)</option><option value="1654">Net (1654 px)</option><option value="2000" selected>Çok net (2000 px)</option></select></div>
+ <div class="rw"><div class="fld">Çözünürlük<select id="res"><option value="1000">Çok küçük (1000 px)</option><option value="1240">Küçük (1240 px)</option><option value="1654" selected>Net (1654 px)</option><option value="2000">Çok net (2000 px)</option></select></div>
  <div class="fld">Leke temizleme<input id="sens" type="range" min="4" max="30" value="12"></div></div>
  <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="fix" checked> Kenar bul ve perspektifi düzelt</label>
  <div class="fld">Kenar payı (yazı kenara değiyorsa artırın)<input id="pad" type="range" min="-2" max="8" step="0.5" value="2"></div>
- <div class="fld">Görünüm<select id="mode"><option value="g" selected>Okunaklı (gri tonlu, önerilen)</option><option value="b">Siyah-beyaz (en küçük dosya)</option></select></div>
+ <div class="fld">Görünüm<select id="mode"><option value="l" selected>Hafif (4 ton, küçük dosya)</option><option value="g">Okunaklı (16 ton, daha büyük)</option><option value="b">Siyah-beyaz (en küçük dosya)</option></select></div>
  <div class="fld">Dosya adı<input id="fn" type="text" value="sinav-kagitlari"></div>
  <div class="bar" id="bar"><i id="bi"></i></div><div id="st"></div>
  <button class="pri" id="pdf">PDF oluştur ve indir</button>
@@ -196,7 +196,7 @@ $('gal').onchange=function(e){Array.from(e.target.files||[]).forEach(function(f)
 
 // ---------- canlı kamera, otomatik çerçeve ve çekim ----------
 var vid=$('vid'),ov=$('ov'),ox=ov.getContext('2d'),sc=document.createElement('canvas'),scx=sc.getContext('2d',{willReadFrequently:true});
-var prev=null,stab=0,armed=true,capQ=null,lastQ=null,busy=false,NEED=8;
+var prev=null,stab=0,armed=true,capQ=null,lastQ=null,busy=false,NEED=6;
 function qd(a,b){var m=0;for(var i=0;i<4;i++)m=Math.max(m,Math.hypot(a[i][0]-b[i][0],a[i][1]-b[i][1]));return m}
 async function startCam(){
   $('nocam').style.display='none';
@@ -239,7 +239,7 @@ function capture(q){
   c.width=Math.round(vid.videoWidth*s);c.height=Math.round(vid.videoHeight*s);c.getContext('2d').drawImage(vid,0,0,c.width,c.height);
   c.toBlob(function(fb){
     var done=function(b,qq){add(b,qq);busy=false},fq=q?cp(q):null;
-    if(window.ImageCapture&&track){try{new ImageCapture(track).takePhoto().then(function(pb){done(pb,null)}).catch(function(){done(fb,fq)})}catch(e){done(fb,fq)}}
+    if(window.ImageCapture&&track){try{var ic=new ImageCapture(track);ic.takePhoto({fillLightMode:'off'}).catch(function(){return ic.takePhoto()}).then(function(pb){done(pb,null)}).catch(function(){done(fb,fq)})}catch(e){done(fb,fq)}}
     else done(fb,fq);
   },'image/jpeg',.9);
   capQ=q||FULL;armed=false;stab=0;
@@ -293,14 +293,14 @@ $('pdf').onclick=async function(){
       setSt('İşleniyor: '+(i+1)+' / '+N);$('bi').style.width=(i/N*100)+'%';
       var b=await binarize(pages[i],W,sens);
       var pw=595,ph=Math.round(595*b.h/b.w*100)/100,base=3+i*3;
-      if($('mode').value==='g'){
-        var g4=(b.w+1)>>1,raw4=new Uint8Array((g4+1)*b.h),prev4=new Uint8Array(g4),cur4=new Uint8Array(g4);
+      if($('mode').value!=='b'){
+        var bp=$('mode').value==='l'?2:4,lv=(1<<bp)-1,pp=8/bp,g4=Math.ceil(b.w/pp),raw4=new Uint8Array((g4+1)*b.h),prev4=new Uint8Array(g4),cur4=new Uint8Array(g4);
         for(var y4=0;y4<b.h;y4++){cur4.fill(0);
-          for(var x4=0;x4<b.w;x4++){var q4=Math.round(b.gray[y4*b.w+x4]*15/255);cur4[x4>>1]|=(x4&1)?q4:(q4<<4)}
+          for(var x4=0;x4<b.w;x4++){var q4=Math.round(b.gray[y4*b.w+x4]*lv/255);cur4[(x4/pp)|0]|=q4<<(bp*(pp-1-(x4%pp)))}
           var o4=y4*(g4+1);raw4[o4]=2;for(var k4=0;k4<g4;k4++)raw4[o4+1+k4]=(cur4[k4]-prev4[k4])&255;
           prev4.set(cur4)}
         var z4=await deflate(raw4);
-        obj(base,'<</Type/XObject/Subtype/Image/Width '+b.w+'/Height '+b.h+'/ColorSpace/DeviceGray/BitsPerComponent 4/Filter/FlateDecode/DecodeParms<</Predictor 15/Colors 1/BitsPerComponent 4/Columns '+b.w+'>>/Length '+z4.length+'>>',z4);
+        obj(base,'<</Type/XObject/Subtype/Image/Width '+b.w+'/Height '+b.h+'/ColorSpace/DeviceGray/BitsPerComponent '+bp+'/Filter/FlateDecode/DecodeParms<</Predictor 15/Colors 1/BitsPerComponent '+bp+'/Columns '+b.w+'>>/Length '+z4.length+'>>',z4);
       }else{
         var raw=new Uint8Array((b.rb+1)*b.h);
         for(var y=0;y<b.h;y++){var o=y*(b.rb+1);raw[o]=2;for(var k=0;k<b.rb;k++)raw[o+1+k]=(b.bits[y*b.rb+k]-(y?b.bits[(y-1)*b.rb+k]:0))&255}
