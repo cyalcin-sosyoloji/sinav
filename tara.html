@@ -200,7 +200,27 @@ $('gal').onchange=function(e){Array.from(e.target.files||[]).forEach(function(f)
 
 // ---------- canlı kamera, otomatik çerçeve ve çekim ----------
 var vid=$('vid'),ov=$('ov'),ox=ov.getContext('2d'),sc=document.createElement('canvas'),scx=sc.getContext('2d',{willReadFrequently:true});
-var prev=null,stab=0,armed=true,capQ=null,lastQ=null,busy=false,NEED=6;
+var prev=null,stab=0,armed=true,capQ=null,lastQ=null,busy=false,NEED=4;
+var canFocus=false,fs=0,ft=0,sa=[],pk=0,fset=false,sk=document.createElement('canvas'),skx=sk.getContext('2d',{willReadFrequently:true});
+// fs: 0 = bekliyor, 1 = odaklanıyor, 2 = net, çekime hazır
+function focusPt(x,y){
+  if(!canFocus||!track)return;fset=true;
+  track.applyConstraints({advanced:[{focusMode:'single-shot',pointsOfInterest:[{x:x,y:y}]}]})
+  .catch(function(){return track.applyConstraints({advanced:[{focusMode:'single-shot'}]})}).catch(function(){});
+}
+function sharp(q){
+  var vw=vid.videoWidth,vh=vid.videoHeight,xs=q.map(function(p){return p[0]}),ys=q.map(function(p){return p[1]}),
+  x0=Math.min.apply(0,xs),x1=Math.max.apply(0,xs),y0=Math.min.apply(0,ys),y1=Math.max.apply(0,ys),
+  mx=(x1-x0)*.2,my=(y1-y0)*.2,sx=(x0+mx)*vw,sy=(y0+my)*vh,sw=(x1-x0-2*mx)*vw,sh2=(y1-y0-2*my)*vh;
+  if(sw<40||sh2<40)return 0;
+  var k=Math.min(1,640/Math.max(sw,sh2)),w=Math.round(sw*k),h=Math.round(sh2*k);
+  sk.width=w;sk.height=h;skx.drawImage(vid,sx,sy,sw,sh2,0,0,w,h);
+  var d=skx.getImageData(0,0,w,h).data,n=w*h,g=new Float32Array(n),m=0,i,e=0;
+  for(i=0;i<n;i++){g[i]=d[i*4]*.3+d[i*4+1]*.59+d[i*4+2]*.11;m+=g[i]}
+  m/=n;
+  for(var y=0;y<h-1;y++)for(var x=0;x<w-1;x++){i=y*w+x;var a=g[i+1]-g[i],b=g[i+w]-g[i];e+=a*a+b*b}
+  return e/n/(m*m+1)*1000;
+}
 function qd(a,b){var m=0;for(var i=0;i<4;i++)m=Math.max(m,Math.hypot(a[i][0]-b[i][0],a[i][1]-b[i][1]));return m}
 async function startCam(){
   $('nocam').style.display='none';
@@ -208,6 +228,7 @@ async function startCam(){
     stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:2048},height:{ideal:1536}},audio:false});
     vid.srcObject=stream;await vid.play();track=stream.getVideoTracks()[0];
     var caps=track.getCapabilities?track.getCapabilities():{};$('torch').style.visibility=caps.torch?'visible':'hidden';
+    canFocus=!!(caps.focusMode&&caps.focusMode.indexOf('single-shot')>=0);
   }catch(e){stream=null;$('nocam').style.display='flex';$('pill').textContent='Kamera yok'}
 }
 
@@ -222,18 +243,27 @@ function tick(){
   var q=detect(sc);lastQ=q;
   if(q&&prev&&qd(q,prev)<.03)stab++;else stab=q?1:0;prev=q;
   if(!armed){if(!q||qd(q,capQ)>.1)armed=true;stab=0}
-  var lock=armed&&stab>=NEED;
+  var stable=armed&&stab>=NEED;
+  if(!q&&fset){fset=false;fs=0;track&&canFocus&&track.applyConstraints({advanced:[{focusMode:'continuous'}]}).catch(function(){})}
+  if(!stable){fs=0;sa=[];pk=0}
+  else{
+    if(fs===0){fs=1;ft=Date.now();sa=[];pk=0;focusPt((q[0][0]+q[1][0]+q[2][0]+q[3][0])/4,(q[0][1]+q[1][1]+q[2][1]+q[3][1])/4)}
+    var sv=sharp(q);sa.push(sv);if(sa.length>4)sa.shift();pk=Math.max(pk,sv);
+    var el=Date.now()-ft;
+    if(fs===1&&((el>(canFocus?800:600)&&sa.length>=3&&Math.min.apply(0,sa)>=Math.max.apply(0,sa)*.9&&sv>=pk*.85)||el>3000))fs=2;
+  }
+  var lock=fs===2;
   var W=ov.clientWidth*(window.devicePixelRatio||1),H=ov.clientHeight*(window.devicePixelRatio||1);
   if(ov.width!==Math.round(W)){ov.width=Math.round(W);ov.height=Math.round(H)}
   ox.clearRect(0,0,ov.width,ov.height);
-  if(q){var col=lock?'#3DDC84':(stab>=2?'#3DDC84':'#2F6BFF');
+  if(q){var col=lock?'#3DDC84':(stable?'#FFC83D':'#2F6BFF');
     var cs2=Math.min(ov.width/vw,ov.height/vh),cx2=(ov.width-vw*cs2)/2,cy2=(ov.height-vh*cs2)/2;
     function mx(p){return p[0]*vw*cs2+cx2}function my(p){return p[1]*vh*cs2+cy2}
     ox.beginPath();q.forEach(function(p,i){ox[i?'lineTo':'moveTo'](mx(p),my(p))});ox.closePath();
     ox.fillStyle=col+'28';ox.fill();ox.lineWidth=Math.max(3,ov.width/120);ox.strokeStyle=col;ox.lineJoin='round';ox.stroke();
     q.forEach(function(p){ox.beginPath();ox.arc(mx(p),my(p),Math.max(5,ov.width/55),0,7);ox.fillStyle='#fff';ox.fill();ox.stroke()})}
-  $('ring').setAttribute('stroke-dasharray',(armed?Math.min(1,stab/NEED):0)*214+' 214');
-  $('pill').textContent=!armed?'Sonraki kağıdı koyun':!q?'Kağıdı kadraja alın':lock?(auto?'Kilitlendi · çekiliyor':'Hazır · çekin'):'Sabit tutun';
+  $('ring').setAttribute('stroke-dasharray',(armed?(lock?1:Math.min(.85,stab/NEED*.85)):0)*214+' 214');
+  $('pill').textContent=!armed?'Sonraki kağıdı koyun':!q?'Kağıdı kadraja alın':lock?(auto?'Odaklandı · çekiliyor':'Odaklandı · çekebilirsiniz'):(stable?'Odaklanıyor…':'Sabit tutun');
   if(auto&&lock&&!busy)capture(q);
 }
 setInterval(tick,260);
@@ -250,7 +280,18 @@ function capture(q){
   var f=$('fl');f.style.transition='none';f.style.opacity=.7;setTimeout(function(){f.style.transition='opacity .25s';f.style.opacity=0},30);
   navigator.vibrate&&navigator.vibrate(30);
 }
-$('shut').onclick=function(){capture(lastQ)};
+$('shut').onclick=function(){
+  var q0=lastQ;
+  if(canFocus&&q0&&fs!==2&&!busy){
+    focusPt((q0[0][0]+q0[1][0]+q0[2][0]+q0[3][0])/4,(q0[0][1]+q0[1][1]+q0[2][1]+q0[3][1])/4);
+    $('pill').textContent='Odaklanıyor…';
+    setTimeout(function(){capture(lastQ||q0)},700);
+  }else capture(q0);
+};
+$('cw').addEventListener('click',function(e){
+  if(e.target.id==='retry')return;
+  var r=this.getBoundingClientRect();focusPt((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height);
+});
 
 // ---------- sayfa düzenleyici ----------
 var ec=$('ec'),ex=ec.getContext('2d'),eimg=null,eq=null,ei=0,drag=-1;
