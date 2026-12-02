@@ -27,6 +27,10 @@ header{height:44px;padding:0 8px 0 16px;display:flex;align-items:center;justify-
 .camwrap video,.camwrap canvas{position:absolute;inset:0;width:100%;height:100%}.camwrap video{object-fit:contain}
 .pill{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);height:30px;padding:0 12px;border-radius:15px;background:#000b;color:#fff;font-size:12px;display:flex;align-items:center;white-space:nowrap}
 #fl{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .25s}
+#cc{position:absolute;left:8px;right:8px;top:8px;display:none;gap:12px;padding:4px 12px;border-radius:16px;background:#000a;color:#fff;font-size:12px;align-items:center}
+#cc label{display:flex;align-items:center;gap:6px;flex:1;min-width:0}
+#cc input{flex:1;min-width:0;height:32px}
+#cc span{min-width:30px;text-align:right;cursor:pointer}
 #nocam{position:absolute;inset:0;display:none;flex-direction:column;gap:10px;align-items:center;justify-content:center;padding:16px;text-align:center;color:#fff;font-size:13px;background:#000}
 .sh{display:flex;align-items:center;justify-content:space-between;padding:14px 12px 6px;flex:none}
 .sh span{color:var(--mut);font-weight:400}
@@ -66,6 +70,7 @@ select,input[type=text]{padding:9px;border:1px solid var(--bd);border-radius:10p
 <span style="display:flex;align-items:center"><button class="lk" id="clr">Tümünü sil</button><label class="ib" aria-label="Galeriden ekle"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-8 9"/></svg><input id="gal" type="file" accept="image/*" multiple hidden></label></span></header>
 <div id="grid"></div>
 <div class="camwrap" id="cw"><video id="vid" playsinline muted autoplay></video><canvas id="ov"></canvas><div class="pill" id="pill">Kamera açılıyor…</div><div id="fl"></div>
+  <div id="cc"><label id="zl">🔍<input id="zm" type="range" aria-label="Yakınlaştırma"><span id="zv">1×</span></label><label id="xl">☀<input id="xm" type="range" aria-label="Parlaklık"><span id="xv">0</span></label></div>
   <div id="nocam"><span>Kamera açılamadı. İzin verin ya da sağ üstten galeriden ekleyin.</span><button class="bt p" id="retry" style="flex:none;padding:0 18px">Tekrar dene</button></div></div>
 <footer>
  <div class="act"><div class="ctl">  <div class="sw"><button id="autoB" role="switch" aria-checked="true" aria-label="Otomatik çekim"><i></i></button>Oto</div>  <button id="torch" class="ib" aria-label="Flaş" style="visibility:hidden"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></svg></button></div>
@@ -203,6 +208,19 @@ var vid=$('vid'),ov=$('ov'),ox=ov.getContext('2d'),sc=document.createElement('ca
 var prev=null,stab=0,armed=true,capQ=null,lastQ=null,busy=false,NEED=4;
 var canFocus=false,fs=0,ft=0,sa=[],pk=0,fset=false,sk=document.createElement('canvas'),skx=sk.getContext('2d',{willReadFrequently:true});
 // fs: 0 = bekliyor, 1 = odaklanıyor, 2 = net, çekime hazır
+function setupCtl(caps){
+  var z=caps.zoom,e=caps.exposureCompensation,hz=false,he=!!(e&&e.max>e.min),st=track.getSettings?track.getSettings():{};
+  $('zl').style.display=hz?'flex':'none';$('xl').style.display=he?'flex':'none';
+  $('cc').style.display=(hz||he)?'flex':'none';
+  if(hz){var zm=$('zm'),zmax=Math.min(z.max,5);zm.min=z.min;zm.max=zmax;zm.step=z.step||.1;zm.value=st.zoom||z.min;
+    var zs=function(){$('zv').textContent=(+zm.value).toFixed(1)+'×'};zs();
+    zm.oninput=function(){zs();track.applyConstraints({advanced:[{zoom:+zm.value}]}).catch(function(){})};
+    $('zv').onclick=function(){zm.value=z.min;zm.oninput()}}
+  if(he){var xm=$('xm');xm.min=e.min;xm.max=e.max;xm.step=e.step||.1;xm.value=st.exposureCompensation||0;
+    var xs=function(){var v=+xm.value;$('xv').textContent=(v>0?'+':'')+v.toFixed(1)};xs();
+    xm.oninput=function(){xs();track.applyConstraints({advanced:[{exposureCompensation:+xm.value}]}).catch(function(){})};
+    $('xv').onclick=function(){xm.value=0;xm.oninput()}}
+}
 function focusPt(x,y){
   if(!canFocus||!track)return;fset=true;
   track.applyConstraints({advanced:[{focusMode:'single-shot',pointsOfInterest:[{x:x,y:y}]}]})
@@ -229,6 +247,7 @@ async function startCam(){
     vid.srcObject=stream;await vid.play();track=stream.getVideoTracks()[0];
     var caps=track.getCapabilities?track.getCapabilities():{};$('torch').style.visibility=caps.torch?'visible':'hidden';
     canFocus=!!(caps.focusMode&&caps.focusMode.indexOf('single-shot')>=0);
+    setupCtl(caps);
   }catch(e){stream=null;$('nocam').style.display='flex';$('pill').textContent='Kamera yok'}
 }
 
@@ -289,7 +308,7 @@ $('shut').onclick=function(){
   }else capture(q0);
 };
 $('cw').addEventListener('click',function(e){
-  if(e.target.id==='retry')return;
+  if(e.target.id==='retry'||(e.target.closest&&e.target.closest('#cc')))return;
   var r=this.getBoundingClientRect();focusPt((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height);
 });
 
