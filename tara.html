@@ -63,6 +63,16 @@ select,input[type=text]{padding:9px;border:1px solid var(--bd);border-radius:10p
 .act{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px}
 .act .cn{font-size:13px;color:var(--mut)}
 .pri.pdfb{width:auto;height:44px;padding:0 14px;justify-self:end;font-size:15px;border-radius:23px}
+#rv{flex-direction:column;background:var(--bg);z-index:30}
+#rv header b{font-size:15px}
+.rvw{flex:1;min-height:0;position:relative;overflow:hidden;background:#2a2a2e;touch-action:none;cursor:grab}
+#rc{position:absolute;left:0;top:0;transform-origin:0 0;background:#fff;box-shadow:0 2px 16px #0008;will-change:transform}
+#rl{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#fff;font-size:14px}
+.zc{position:absolute;right:10px;bottom:10px;display:flex;gap:6px;align-items:center}
+.zc button{min-width:40px;height:40px;border-radius:20px;border:0;background:#000b;color:#fff;font-size:20px;padding:0 10px}
+.zc button#r1{font-size:13px}
+#rh{position:absolute;left:10px;bottom:14px;color:#fff;background:#000a;border-radius:12px;padding:4px 10px;font-size:12px;pointer-events:none}
+#rv footer .rw{padding:0}#rv .bt{height:52px;font-size:15px}
 </style>
 </head>
 <body>
@@ -73,7 +83,7 @@ select,input[type=text]{padding:9px;border:1px solid var(--bd);border-radius:10p
   <div id="cc"><label id="zl">🔍<input id="zm" type="range" aria-label="Yakınlaştırma"><span id="zv">1×</span></label><label id="xl">☀<input id="xm" type="range" aria-label="Parlaklık"><span id="xv">0</span></label></div>
   <div id="nocam"><span>Kamera açılamadı. İzin verin ya da sağ üstten galeriden ekleyin.</span><button class="bt p" id="retry" style="flex:none;padding:0 18px">Tekrar dene</button></div></div>
 <footer>
- <div class="act"><div class="ctl">  <div class="sw"><button id="autoB" role="switch" aria-checked="true" aria-label="Otomatik çekim"><i></i></button>Oto</div>  <button id="torch" class="ib" aria-label="Flaş" style="visibility:hidden"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></svg></button></div>
+ <div class="act"><div class="ctl">  <div class="sw"><button id="autoB" role="switch" aria-checked="false" aria-label="Otomatik çekim"><i></i></button>Oto</div>  <button id="torch" class="ib" aria-label="Flaş" style="visibility:hidden"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></svg></button></div>
   <button id="shut" aria-label="Çek"><svg width="76" height="76" viewBox="0 0 76 76" aria-hidden="true"><circle cx="38" cy="38" r="34" fill="none" stroke="#3a3a40" stroke-width="4"/><circle id="ring" cx="38" cy="38" r="34" fill="none" stroke="#3DDC84" stroke-width="4" stroke-linecap="round" stroke-dasharray="0 214" transform="rotate(-90 38 38)"/></svg><i></i></button>
   <button class="pri pdfb" id="done" disabled>PDF’e geç <small id="cn2"></small></button></div>
 </footer>
@@ -83,12 +93,20 @@ select,input[type=text]{padding:9px;border:1px solid var(--bd);border-radius:10p
  <div class="rw"><div class="fld">Çözünürlük<select id="res"><option value="1000">Çok küçük (1000 px)</option><option value="1240">Küçük (1240 px)</option><option value="1654" selected>Net (1654 px)</option><option value="2000">Çok net (2000 px)</option></select></div>
  <div class="fld">Leke temizleme<input id="sens" type="range" min="4" max="30" value="12"></div></div>
  <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="fix" checked> Kenar bul ve perspektifi düzelt</label>
- <div class="fld">Kenar payı: <span id="padv">1</span> cm (A4'e göre; yazı kenara değiyorsa artırın)<input id="pad" type="range" min="-1" max="3" step="0.25" value="1"></div>
+ <div class="fld">Kenar payı: <span id="padv">0</span> cm (A4'e göre; yazı kenara değiyorsa artırın)<input id="pad" type="range" min="-1" max="3" step="0.25" value="0"></div>
  <div class="fld">Görünüm<select id="mode"><option value="l" selected>Hafif (4 ton, küçük dosya)</option><option value="g">Okunaklı (16 ton, daha büyük)</option><option value="b">Siyah-beyaz (en küçük dosya)</option></select></div>
  <div class="fld">Dosya adı<input id="fn" type="text" value="sinav-kagitlari"></div>
  <div class="bar" id="bar"><i id="bi"></i></div><div id="st"></div>
  <button class="pri" id="pdf">PDF oluştur ve indir</button>
 </div></div>
+
+<div class="ov" id="rv">
+ <header><b id="rt">Önizleme</b><span style="color:var(--mut);font-size:12px" id="rzv">1×</span></header>
+ <div class="rvw" id="rvw"><canvas id="rc"></canvas><div id="rl">PDF’deki hali hazırlanıyor…</div>
+  <div id="rh">Parmakla yakınlaştır · çift dokun</div>
+  <div class="zc"><button id="rM" aria-label="Uzaklaştır">−</button><button id="r1" aria-label="Sığdır">Sığdır</button><button id="rP" aria-label="Yakınlaştır">+</button></div></div>
+ <footer><div class="rw"><button class="bt" id="rNo">↺ Tekrar çek</button><button class="bt p" id="rOk" disabled>✓ Tamam, sonraki</button></div></footer>
+</div>
 
 <div class="ov" id="ed"><div class="sheet">
  <div class="rw"><b id="et">Sayfa</b><span style="display:flex;gap:6px"><button class="ib" id="ePrev" aria-label="Öne al">◀</button><button class="ib" id="eNext" aria-label="Sona al">▶</button></span></div>
@@ -99,7 +117,7 @@ select,input[type=text]{padding:9px;border:1px solid var(--bd);border-radius:10p
 
 <script>
 (function(){
-var $=function(i){return document.getElementById(i)},pages=[],stream=null,track=null,auto=true,tor=false,FULL=[[0,0],[1,0],[1,1],[0,1]];
+var $=function(i){return document.getElementById(i)},pages=[],stream=null,track=null,auto=false,tor=false,FULL=[[0,0],[1,0],[1,1],[0,1]];
 function cp(q){return JSON.parse(JSON.stringify(q))}
 
 // ---------- görüntü işleme ----------
@@ -361,7 +379,7 @@ function capture(q){
   var c=document.createElement('canvas'),s=Math.min(1,2400/Math.max(vid.videoWidth,vid.videoHeight));
   c.width=Math.round(vid.videoWidth*s);c.height=Math.round(vid.videoHeight*s);c.getContext('2d').drawImage(vid,0,0,c.width,c.height);
   c.toBlob(function(fb){
-    var done=function(b,qq){add(b,qq);busy=false},fq=q?cp(q):null;
+    var done=function(b,qq){review(b,qq)},fq=q?cp(q):null;
     if(window.ImageCapture&&track){try{var ic=new ImageCapture(track);ic.takePhoto({fillLightMode:'off'}).catch(function(){return ic.takePhoto()}).then(function(pb){done(pb,null)}).catch(function(){done(fb,fq)})}catch(e){done(fb,fq)}}
     else done(fb,fq);
   },'image/jpeg',.9);
@@ -381,6 +399,75 @@ $('cw').addEventListener('click',function(e){
   if(e.target.id==='retry'||(e.target.closest&&e.target.closest('#cc')))return;
   var r=this.getBoundingClientRect();focusPt((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height);
 });
+
+// ---------- çekim sonrası önizleme ve onay ----------
+var rp=null,RZ={z:1,X:0,Y:0,f:1,W:0,H:0,cw:0,ch:0},rptr={},rlast=0,rt0=0,rp0=null,rmoved=false;
+async function rview(p){
+  var b=await binarize(p,Math.min(2000,+$('res').value),+$('sens').value),mode=$('mode').value,
+  c=document.createElement('canvas');c.width=b.w;c.height=b.h;
+  var x=c.getContext('2d'),im=x.createImageData(b.w,b.h),d=im.data,bp=mode==='l'?2:4,lv=(1<<bp)-1;
+  for(var y=0;y<b.h;y++)for(var xx=0;xx<b.w;xx++){var i=y*b.w+xx,v;
+    if(mode==='b')v=(b.bits[y*b.rb+(xx>>3)]&(0x80>>(xx&7)))?255:0;
+    else v=Math.round(Math.round(b.gray[i]*lv/255)*255/lv);
+    d[i*4]=d[i*4+1]=d[i*4+2]=v;d[i*4+3]=255}
+  x.putImageData(im,0,0);return c}
+function rapply(){
+  var s=RZ.f*RZ.z,iw=RZ.W*s,ih=RZ.H*s;
+  RZ.X=iw<=RZ.cw?(RZ.cw-iw)/2:Math.min(0,Math.max(RZ.cw-iw,RZ.X));
+  RZ.Y=ih<=RZ.ch?(RZ.ch-ih)/2:Math.min(0,Math.max(RZ.ch-ih,RZ.Y));
+  $('rc').style.transform='translate('+RZ.X+'px,'+RZ.Y+'px) scale('+s+')';
+  $('rzv').textContent=RZ.z.toFixed(1).replace('.0','')+'×'}
+function rfit(){
+  var v=$('rvw');RZ.cw=v.clientWidth;RZ.ch=v.clientHeight;if(!RZ.W)return;
+  RZ.f=Math.min(RZ.cw/RZ.W,RZ.ch/RZ.H);RZ.z=1;RZ.X=RZ.Y=0;rapply()}
+function rzoom(nz,px,py){
+  nz=Math.min(8,Math.max(1,nz));var r=nz/RZ.z;
+  RZ.X=px-(px-RZ.X)*r;RZ.Y=py-(py-RZ.Y)*r;RZ.z=nz;rapply()}
+function rrel(e){var r=$('rvw').getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}}
+(function(){
+  var v=$('rvw');
+  v.addEventListener('pointerdown',function(e){
+    var p=rrel(e);rptr[e.pointerId]=p;try{v.setPointerCapture(e.pointerId)}catch(_){}
+    if(Object.keys(rptr).length===1){rt0=Date.now();rp0=p;rmoved=false}else rmoved=true});
+  v.addEventListener('pointermove',function(e){
+    if(!rptr[e.pointerId])return;var ids=Object.keys(rptr),old=rptr[e.pointerId],p=rrel(e);
+    if(ids.length===1){RZ.X+=p.x-old.x;RZ.Y+=p.y-old.y;rapply();
+      if(rp0&&Math.hypot(p.x-rp0.x,p.y-rp0.y)>8)rmoved=true}
+    else if(ids.length>=2){
+      var oa=rptr[ids[0]],ob=rptr[ids[1]],na=ids[0]==e.pointerId?p:oa,nb=ids[1]==e.pointerId?p:ob,
+      od=Math.hypot(oa.x-ob.x,oa.y-ob.y)||1,nd=Math.hypot(na.x-nb.x,na.y-nb.y)||1,
+      om={x:(oa.x+ob.x)/2,y:(oa.y+ob.y)/2},nm={x:(na.x+nb.x)/2,y:(na.y+nb.y)/2};
+      RZ.X+=nm.x-om.x;RZ.Y+=nm.y-om.y;rzoom(RZ.z*nd/od,nm.x,nm.y)}
+    rptr[e.pointerId]=p});
+  function up(e){
+    var had=!!rptr[e.pointerId];delete rptr[e.pointerId];
+    if(had&&!Object.keys(rptr).length&&!rmoved&&Date.now()-rt0<300){
+      var now=Date.now();
+      if(now-rlast<350){rlast=0;if(RZ.z>1.05)rzoom(1,0,0);else rzoom(3,rp0.x,rp0.y)}else rlast=now}}
+  v.addEventListener('pointerup',up);v.addEventListener('pointercancel',up);
+  v.addEventListener('wheel',function(e){e.preventDefault();var p=rrel(e);rzoom(RZ.z*(e.deltaY<0?1.2:1/1.2),p.x,p.y)},{passive:false});
+  $('rP').onclick=function(){rzoom(RZ.z*1.5,RZ.cw/2,RZ.ch/2)};
+  $('rM').onclick=function(){rzoom(RZ.z/1.5,RZ.cw/2,RZ.ch/2)};
+  $('r1').onclick=function(){rfit()};
+  window.addEventListener('resize',function(){if($('rv').classList.contains('on'))rfit()});
+})();
+async function review(blob,quad){
+  rp={blob:blob,rot:0,quad:quad||null,manual:!!quad};var me=rp;
+  $('rt').textContent='Sayfa '+(pages.length+1)+' · PDF’deki hali';
+  $('rl').style.display='flex';$('rc').style.display='none';$('rOk').disabled=true;$('rv').classList.add('on');
+  var cv=null;try{cv=await rview(me)}catch(e){}
+  if(rp!==me)return;
+  if(!cv){rfinish(true);return}
+  var c=$('rc');c.width=cv.width;c.height=cv.height;c.getContext('2d').drawImage(cv,0,0);
+  RZ.W=cv.width;RZ.H=cv.height;c.style.display='block';$('rl').style.display='none';$('rOk').disabled=false;rfit()}
+function rfinish(ok){
+  var me=rp;rp=null;$('rv').classList.remove('on');
+  var c=$('rc');c.width=1;c.height=1;RZ.W=0;rptr={};
+  if(ok&&me){add(me.blob,null);var np=pages[pages.length-1];np.quad=me.quad;np.manual=me.manual}
+  else{armed=true;stab=0;fs=0}
+  busy=false}
+$('rOk').onclick=function(){rfinish(true)};
+$('rNo').onclick=function(){rfinish(false)};
 
 // ---------- sayfa düzenleyici ----------
 var ec=$('ec'),ex=ec.getContext('2d'),eimg=null,eq=null,ei=0,drag=-1;
