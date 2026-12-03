@@ -93,7 +93,7 @@ select,input[type=text]{padding:9px;border:1px solid var(--bd);border-radius:10p
 <div class="ov" id="ed"><div class="sheet">
  <div class="rw"><b id="et">Sayfa</b><span style="display:flex;gap:6px"><button class="ib" id="ePrev" aria-label="Öne al">◀</button><button class="ib" id="eNext" aria-label="Sona al">▶</button></span></div>
  <canvas id="ec"></canvas>
- <div class="rw"><button class="bt" id="eAuto">Otomatik bul</button><button class="bt" id="eFull">Tüm sayfa</button><button class="bt" id="eRot">Döndür</button></div>
+ <div class="rw"><button class="bt" id="eCrop">Kenarları düzelt</button><button class="bt" id="eAuto">Otomatik bul</button><button class="bt" id="eFull">Tüm sayfa</button><button class="bt" id="eRot">Döndür</button></div>
  <div class="rw"><button class="bt" id="eDel" style="color:var(--bad)">Sil</button><button class="bt" id="eNo">İptal</button><button class="bt p" id="eOk">Tamam</button></div>
 </div></div>
 
@@ -139,7 +139,8 @@ function detect(c){
   var ar=0;for(i=0;i<4;i++){var A1=Q[i],B1=Q[(i+1)%4];ar+=A1[0]*B1[1]-B1[0]*A1[1]}
   return Math.abs(ar)/2<0.2?null:Q;
 }
-async function binarize(p,W,sens){
+async function binarize(p,W,sens,raw){
+  if(p.flat){var fg=await flatGray(p.flat,W);return thr(fg.g,fg.w,fg.h,sens)}
   var src=await orient(p,Math.min(3000,W*3)),sw=src.width,sh=src.height,Q=FULL;
   if($('fix').checked||p.manual){if(!p.quad)p.quad=detect(src)||FULL;Q=p.quad;
     var pc=+$('pad').value;
@@ -164,6 +165,9 @@ async function binarize(p,W,sens){
       sx=Math.min(sw-1.01,Math.max(0,(HA*u+HB*v+X0)/ww-.5)),sy=Math.min(sh-1.01,Math.max(0,(HD*u+HE*v+Y0)/ww-.5)),
       ix=sx|0,iy=sy|0,fx=sx-ix,fy=sy-iy,o=iy*sw+ix;
       g[yy*W+xo]=(gs[o]*(1-fx)+gs[o+1]*fx)*(1-fy)+(gs[o+sw]*(1-fx)+gs[o+sw+1]*fx)*fy;}}
+  if(raw)return{g:g,w:W,h:H};
+  return thr(g,W,H,sens)}
+function thr(g,W,H,sens){var N=W*H;
   var S=W+1,I=new Uint32Array(S*(H+1));
   for(var y=0;y<H;y++){var rs=0;for(var xx=0;xx<W;xx++){rs+=g[y*W+xx];I[(y+1)*S+xx+1]=I[y*S+xx+1]+rs}}
   var R=Math.max(6,W/22|0),k=1-sens/100,rb=(W+7)>>3,bits=new Uint8Array(rb*H).fill(255);
@@ -180,6 +184,33 @@ async function binarize(p,W,sens){
   return{w:W,h:H,rb:rb,bits:bits,gray:gray};
 }
 
+// ---------- düzleştirilmiş sayfa (bellek tasarrufu) ----------
+var KEEP=3,em=0;
+async function flatGray(blob,W){
+  var bmp=await createImageBitmap(blob),s=Math.min(1,W/bmp.width),w=Math.round(bmp.width*s),h=Math.round(bmp.height*s),c=document.createElement('canvas');
+  c.width=w;c.height=h;var x=c.getContext('2d',{willReadFrequently:true});x.drawImage(bmp,0,0,w,h);bmp.close&&bmp.close();
+  var d=x.getImageData(0,0,w,h).data,g=new Uint8Array(w*h);for(var i=0;i<g.length;i++)g[i]=d[i*4];
+  return{g:g,w:w,h:h}}
+async function rotFlat(p){
+  var bmp=await createImageBitmap(p.flat),c=document.createElement('canvas');c.width=bmp.height;c.height=bmp.width;
+  var x=c.getContext('2d');x.translate(c.width/2,c.height/2);x.rotate(Math.PI/2);x.drawImage(bmp,-bmp.width/2,-bmp.height/2);bmp.close&&bmp.close();
+  p.flat=await new Promise(function(r){c.toBlob(r,'image/jpeg',.85)})}
+function flat(p){TQ=TQ.then(async function(){
+  var f=p.flat;p.flat=null;
+  try{var r=await binarize(p,2000,0,true),c=document.createElement('canvas');c.width=r.w;c.height=r.h;
+    var x=c.getContext('2d'),im=x.createImageData(r.w,r.h),d=im.data,g=r.g;
+    for(var i=0;i<g.length;i++){d[i*4]=d[i*4+1]=d[i*4+2]=g[i];d[i*4+3]=255}
+    x.putImageData(im,0,0);p.flat=await new Promise(function(res){c.toBlob(res,'image/jpeg',.85)})}catch(e){}
+  if(!p.flat)p.flat=f;
+  pages.forEach(function(q,i){if(q.flat&&i<pages.length-KEEP)q.blob=null});
+}).catch(function(){})}
+function reflat(){pages.forEach(function(p){if(p.blob)flat(p);thumb(p)})}
+async function pview(p){
+  var b=await binarize(p,900,+$('sens').value),c=document.createElement('canvas');c.width=b.w;c.height=b.h;
+  var x=c.getContext('2d'),im=x.createImageData(b.w,b.h);
+  for(var i=0;i<b.gray.length;i++){var v=b.gray[i];im.data[i*4]=im.data[i*4+1]=im.data[i*4+2]=v;im.data[i*4+3]=255}
+  x.putImageData(im,0,0);return c}
+
 // ---------- küçük resimler ----------
 var TQ=Promise.resolve();
 function thumb(p){TQ=TQ.then(async function(){
@@ -188,7 +219,7 @@ function thumb(p){TQ=TQ.then(async function(){
   for(var y=0;y<b.h;y++)for(var xx=0;xx<b.w;xx++){var v=b.gray[y*b.w+xx],o=(y*b.w+xx)*4;im.data[o]=im.data[o+1]=im.data[o+2]=v;im.data[o+3]=255}
   x.putImageData(im,0,0);
 }).catch(function(){})}
-function add(blob,quad){var p={blob:blob,rot:0,quad:quad||null,manual:!!quad,cv:document.createElement('canvas')};p.cv.width=220;p.cv.height=311;pages.push(p);thumb(p);render()}
+function add(blob,quad){var p={blob:blob,rot:0,quad:quad||null,manual:!!quad,cv:document.createElement('canvas')};p.cv.width=220;p.cv.height=311;pages.push(p);flat(p);thumb(p);render()}
 function render(){
   var grid=$('grid'),n=pages.length;grid.textContent='';
   for(var i=n-1;i>=0;i--)(function(i){
@@ -314,24 +345,26 @@ $('cw').addEventListener('click',function(e){
 
 // ---------- sayfa düzenleyici ----------
 var ec=$('ec'),ex=ec.getContext('2d'),eimg=null,eq=null,ei=0,drag=-1;
-function edraw(){var w=ec.width,h=ec.height;ex.drawImage(eimg,0,0);ex.beginPath();
+function edraw(){var w=ec.width,h=ec.height;ex.drawImage(eimg,0,0);if(!eq)return;ex.beginPath();
   eq.forEach(function(q,i){ex[i?'lineTo':'moveTo'](q[0]*w,q[1]*h)});ex.closePath();
   ex.fillStyle='rgba(47,107,255,.2)';ex.fill();ex.lineWidth=Math.max(2,w/250);ex.strokeStyle='#2F6BFF';ex.stroke();
   eq.forEach(function(q){ex.beginPath();ex.arc(q[0]*w,q[1]*h,Math.max(10,w/40),0,7);ex.fillStyle='#fff';ex.fill();ex.stroke()})}
-async function openEd(i){ei=i;var p=pages[i];eimg=await orient(p,900);ec.width=eimg.width;ec.height=eimg.height;
-  eq=cp(p.quad||detect(eimg)||FULL);$('et').textContent='Sayfa '+(i+1)+' / '+pages.length;$('ed').classList.add('on');edraw()}
+function eui(){var c=em===1;$('eAuto').style.display=$('eFull').style.display=c?'':'none';$('eCrop').style.display=(!c&&pages[ei]&&pages[ei].blob)?'':'none'}
+async function openEd(i){ei=i;em=0;eq=null;var p=pages[i];eimg=await pview(p);ec.width=eimg.width;ec.height=eimg.height;
+  $('et').textContent='Sayfa '+(i+1)+' / '+pages.length;eui();$('ed').classList.add('on');edraw()}
+$('eCrop').onclick=async function(){var p=pages[ei];em=1;eimg=await orient(p,900);ec.width=eimg.width;ec.height=eimg.height;eq=cp(p.quad||detect(eimg)||FULL);eui();edraw()};
 function pt(e){var r=ec.getBoundingClientRect();return[(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height]}
-ec.onpointerdown=function(e){var m=pt(e),best=-1,bd=.15;
+ec.onpointerdown=function(e){if(!eq)return;var m=pt(e),best=-1,bd=.15;
   eq.forEach(function(q,i){var d=Math.hypot((q[0]-m[0])*ec.width,(q[1]-m[1])*ec.height)/ec.width;if(d<bd){bd=d;best=i}});
   drag=best;if(best>=0)ec.setPointerCapture(e.pointerId)};
 ec.onpointermove=function(e){if(drag<0)return;var m=pt(e);eq[drag]=[Math.min(1,Math.max(0,m[0])),Math.min(1,Math.max(0,m[1]))];edraw()};
 ec.onpointerup=function(){drag=-1};
 $('eAuto').onclick=function(){eq=cp(detect(eimg)||FULL);edraw()};
 $('eFull').onclick=function(){eq=cp(FULL);edraw()};
-$('eRot').onclick=function(){var p=pages[ei];p.rot=(p.rot+90)%360;p.quad=null;p.manual=false;thumb(p);openEd(ei)};
+$('eRot').onclick=async function(){var p=pages[ei];p.rot=(p.rot+90)%360;p.quad=null;p.manual=false;if(p.flat)await rotFlat(p);thumb(p);openEd(ei)};
 $('eDel').onclick=function(){pages.splice(ei,1);$('ed').classList.remove('on');render()};
 $('eNo').onclick=function(){$('ed').classList.remove('on')};
-$('eOk').onclick=function(){var p=pages[ei];p.quad=eq;p.manual=true;$('ed').classList.remove('on');thumb(p)};
+$('eOk').onclick=function(){var p=pages[ei];if(em===1){p.quad=eq;p.manual=true;flat(p);thumb(p)}$('ed').classList.remove('on')};
 function swap(d){var j=ei+d;if(j<0||j>=pages.length)return;var t=pages[ei];pages[ei]=pages[j];pages[j]=t;render();openEd(j)}
 $('ePrev').onclick=function(){swap(-1)};$('eNext').onclick=function(){swap(1)};
 
@@ -339,8 +372,8 @@ $('ePrev').onclick=function(){swap(-1)};$('eNext').onclick=function(){swap(1)};
 $('done').onclick=function(){$('sh').classList.add('on')};
 $('shX').onclick=function(){$('sh').classList.remove('on')};
 var tm;$('sens').oninput=function(){clearTimeout(tm);tm=setTimeout(function(){pages.forEach(thumb)},300)};
-$('fix').onchange=function(){pages.forEach(thumb)};
-$('pad').oninput=function(){$('padv').textContent=this.value;clearTimeout(tm);tm=setTimeout(function(){pages.forEach(thumb)},300)};
+$('fix').onchange=reflat;
+$('pad').oninput=function(){$('padv').textContent=this.value;clearTimeout(tm);tm=setTimeout(reflat,300)};
 function setSt(t){$('st').textContent=t}
 async function deflate(u8){return new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer())}
 function enc(s){var a=new Uint8Array(s.length);for(var i=0;i<s.length;i++)a[i]=s.charCodeAt(i)&255;return a}
