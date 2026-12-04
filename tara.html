@@ -54,7 +54,8 @@ footer{flex:none;padding:8px 12px calc(8px + env(safe-area-inset-bottom,0px));ba
 select,input[type=text]{padding:9px;border:1px solid var(--bd);border-radius:10px;background:var(--bg)}
 #ed{align-items:center;justify-content:center;padding:10px}
 #ed .sheet{max-width:640px;border-radius:16px;text-align:center}
-#ec{max-width:100%;max-height:58vh;margin:0 auto;touch-action:none;border-radius:8px;display:block}
+#ew{position:relative;width:100%;height:58vh;overflow:hidden;border-radius:8px;background:#2a2a2e;touch-action:none}
+#ec{position:absolute;left:0;top:0;transform-origin:0 0;touch-action:none;display:block;background:#fff;will-change:transform}
 .bt{flex:1;height:44px;border:1px solid var(--bd);border-radius:12px;background:var(--bg);font-size:14px}
 .bt.p{background:var(--ac);border-color:var(--ac);color:#fff;font-weight:700}
 .bar{height:6px;background:var(--bd);border-radius:3px;overflow:hidden;display:none}.bar i{display:block;height:100%;width:0;background:var(--ac)}
@@ -110,9 +111,9 @@ select,input[type=text]{padding:9px;border:1px solid var(--bd);border-radius:10p
 </div>
 
 <div class="ov" id="ed"><div class="sheet">
- <div class="rw"><b id="et">Sayfa</b><span style="display:flex;gap:6px"><button class="ib" id="ePrev" aria-label="Öne al">◀</button><button class="ib" id="eNext" aria-label="Sona al">▶</button></span></div>
- <canvas id="ec"></canvas>
- <div id="eh" style="font-size:12px;color:var(--mut)">Sağa / sola kaydırarak sayfalar arasında geçin</div>
+ <div class="rw"><b id="et">Sayfa</b><span id="ez" style="color:var(--mut);font-size:12px">1×</span></div>
+ <div id="ew"><canvas id="ec"></canvas></div>
+ <div id="eh" style="font-size:12px;color:var(--mut)">Kaydır: sayfa değiştir · Sıkıştır / çift dokun: yakınlaştır</div>
  <div class="rw"><button class="bt" id="eCrop">Kenarları düzelt</button><button class="bt" id="eAuto">Otomatik bul</button><button class="bt" id="eFull">Tüm sayfa</button><button class="bt" id="eRot">Döndür</button></div>
  <div class="rw"><button class="bt" id="eDel" style="color:var(--bad)">Sil</button><button class="bt" id="eNo">İptal</button><button class="bt p" id="eOk">Tamam</button></div>
 </div></div>
@@ -242,7 +243,7 @@ function flat(p){TQ=TQ.then(async function(){
 }).catch(function(){})}
 function reflat(){pages.forEach(function(p){if(p.blob){if(!p.manual&&isFull(p.quad))p.quad=null;flat(p)}thumb(p)})}
 async function pview(p){
-  var b=await binarize(p,900,+$('sens').value),c=document.createElement('canvas');c.width=b.w;c.height=b.h;
+  var b=await binarize(p,1500,+$('sens').value),c=document.createElement('canvas');c.width=b.w;c.height=b.h;
   var x=c.getContext('2d'),im=x.createImageData(b.w,b.h);
   for(var i=0;i<b.gray.length;i++){var v=b.gray[i];im.data[i*4]=im.data[i*4+1]=im.data[i*4+2]=v;im.data[i*4+3]=255}
   x.putImageData(im,0,0);return c}
@@ -497,7 +498,7 @@ function edraw(){var w=ec.width,h=ec.height;ex.drawImage(eimg,0,0);if(!eq)return
   eq.forEach(function(q,i){ex[i?'lineTo':'moveTo'](q[0]*w,q[1]*h)});ex.closePath();
   ex.fillStyle='rgba(47,107,255,.2)';ex.fill();ex.lineWidth=Math.max(2,w/250);ex.strokeStyle='#2F6BFF';ex.stroke();
   eq.forEach(function(q){ex.beginPath();ex.arc(q[0]*w,q[1]*h,Math.max(10,w/40),0,7);ex.fillStyle='#fff';ex.fill();ex.stroke()})}
-function eui(){var c=em===1;$('eh').textContent=c?'Köşeleri parmakla sürükleyin':'Sağa / sola kaydırarak sayfalar arasında geçin';$('eAuto').style.display=$('eFull').style.display=c?'':'none';$('eCrop').style.display=(!c&&pages[ei]&&pages[ei].blob)?'':'none'}
+function eui(){var c=em===1;$('eh').textContent=c?'Köşeleri parmakla sürükleyin':'Kaydır: sayfa değiştir · Sıkıştır / çift dokun: yakınlaştır';$('eAuto').style.display=$('eFull').style.display=c?'':'none';$('eCrop').style.display=(!c&&pages[ei]&&pages[ei].blob)?'':'none'}
 var eTok=0,sw0=null;
 async function openEd(i,dir){
   if(i<0||i>=pages.length)return;
@@ -506,31 +507,59 @@ async function openEd(i,dir){
   var im=null;try{im=await pview(p)}catch(e){}
   if(tok!==eTok)return;
   ec.style.opacity=1;if(!im)return;
-  eimg=im;ec.width=eimg.width;ec.height=eimg.height;edraw();
-  if(dir&&ec.animate)ec.animate([{transform:'translateX('+(dir*50)+'px)',opacity:.3},{transform:'none',opacity:1}],{duration:170,easing:'ease-out'})}
+  eimg=im;ec.width=eimg.width;ec.height=eimg.height;EZ.W=ec.width;EZ.H=ec.height;efit();edraw();
+  if(dir&&$('ew').animate)$('ew').animate([{transform:'translateX('+(dir*50)+'px)',opacity:.3},{transform:'none',opacity:1}],{duration:170,easing:'ease-out'})}
 function eGo(d){var j=ei+d;
-  if(j<0||j>=pages.length){if(ec.animate)ec.animate([{transform:'translateX('+(-d*24)+'px)'},{transform:'none'}],{duration:160});return}
+  if(j<0||j>=pages.length){if($('ew').animate)$('ew').animate([{transform:'translateX('+(-d*24)+'px)'},{transform:'none'}],{duration:160});return}
   openEd(j,d)}
 document.addEventListener('keydown',function(e){if(!$('ed').classList.contains('on')||em===1)return;
   if(e.key==='ArrowRight')eGo(1);else if(e.key==='ArrowLeft')eGo(-1)});
-$('eCrop').onclick=async function(){var p=pages[ei];em=1;eimg=await orient(p,900);ec.width=eimg.width;ec.height=eimg.height;eq=cp((p.quad&&!isFull(p.quad)&&p.quad)||detect(eimg,true)||p.quad||FULL);eui();edraw()};
+$('eCrop').onclick=async function(){var p=pages[ei];em=1;eimg=await orient(p,900);ec.width=eimg.width;ec.height=eimg.height;EZ.W=ec.width;EZ.H=ec.height;efit();eq=cp((p.quad&&!isFull(p.quad)&&p.quad)||detect(eimg,true)||p.quad||FULL);eui();edraw()};
 function pt(e){var r=ec.getBoundingClientRect();return[(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height]}
-ec.onpointerdown=function(e){if(!eq){sw0={x:e.clientX,y:e.clientY,t:Date.now()};return}var m=pt(e),best=-1,bd=.15;
-  eq.forEach(function(q,i){var d=Math.hypot((q[0]-m[0])*ec.width,(q[1]-m[1])*ec.height)/ec.width;if(d<bd){bd=d;best=i}});
-  drag=best;if(best>=0)ec.setPointerCapture(e.pointerId)};
-ec.onpointermove=function(e){if(drag<0)return;var m=pt(e);eq[drag]=[Math.min(1,Math.max(0,m[0])),Math.min(1,Math.max(0,m[1]))];edraw()};
-ec.onpointerup=function(e){drag=-1;var s0=sw0;sw0=null;
-  if(!s0||eq)return;var dx=e.clientX-s0.x,dy=e.clientY-s0.y;
-  if(Math.abs(dx)>50&&Math.abs(dx)>1.5*Math.abs(dy)&&Date.now()-s0.t<800)eGo(dx<0?1:-1)};
-ec.onpointercancel=function(){drag=-1;sw0=null};
+var EZ={z:1,X:0,Y:0,f:1,W:0,H:0,cw:0,ch:0},eptr={},elast=0,et0=0,ep0=null,emv=false,epin=false,ew=$('ew');
+function eapply(){var s=EZ.f*EZ.z,iw=EZ.W*s,ih=EZ.H*s;
+  EZ.X=iw<=EZ.cw?(EZ.cw-iw)/2:Math.min(0,Math.max(EZ.cw-iw,EZ.X));
+  EZ.Y=ih<=EZ.ch?(EZ.ch-ih)/2:Math.min(0,Math.max(EZ.ch-ih,EZ.Y));
+  ec.style.transform='translate('+EZ.X+'px,'+EZ.Y+'px) scale('+s+')';
+  $('ez').textContent=EZ.z.toFixed(1).replace('.0','')+'×'}
+function efit(){EZ.cw=ew.clientWidth;EZ.ch=ew.clientHeight;if(!EZ.W)return;EZ.f=Math.min(EZ.cw/EZ.W,EZ.ch/EZ.H);EZ.z=1;EZ.X=EZ.Y=0;eapply()}
+function ezoom(nz,px,py){nz=Math.min(8,Math.max(1,nz));var r=nz/EZ.z;EZ.X=px-(px-EZ.X)*r;EZ.Y=py-(py-EZ.Y)*r;EZ.z=nz;eapply()}
+function erel(e){var r=ew.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}}
+ew.onpointerdown=function(e){
+  if(eq){var m=pt(e),best=-1,bd=.15;
+    eq.forEach(function(q,i){var d=Math.hypot((q[0]-m[0])*ec.width,(q[1]-m[1])*ec.height)/ec.width;if(d<bd){bd=d;best=i}});
+    drag=best;if(best>=0)ew.setPointerCapture(e.pointerId);return}
+  var p=erel(e);eptr[e.pointerId]=p;try{ew.setPointerCapture(e.pointerId)}catch(_){}
+  if(Object.keys(eptr).length===1){et0=Date.now();ep0=p;emv=false;epin=false;sw0={x:e.clientX,y:e.clientY,t:et0}}else{emv=true;epin=true}};
+ew.onpointermove=function(e){
+  if(eq){if(drag<0)return;var m=pt(e);eq[drag]=[Math.min(1,Math.max(0,m[0])),Math.min(1,Math.max(0,m[1]))];edraw();return}
+  if(!eptr[e.pointerId])return;var ids=Object.keys(eptr),old=eptr[e.pointerId],p=erel(e);
+  if(ids.length===1){if(EZ.z>1.02){EZ.X+=p.x-old.x;EZ.Y+=p.y-old.y;eapply()}
+    if(ep0&&Math.hypot(p.x-ep0.x,p.y-ep0.y)>8)emv=true}
+  else{var oa=eptr[ids[0]],ob=eptr[ids[1]],na=ids[0]==e.pointerId?p:oa,nb=ids[1]==e.pointerId?p:ob,
+    od=Math.hypot(oa.x-ob.x,oa.y-ob.y)||1,nd=Math.hypot(na.x-nb.x,na.y-nb.y)||1,
+    om={x:(oa.x+ob.x)/2,y:(oa.y+ob.y)/2},nm={x:(na.x+nb.x)/2,y:(na.y+nb.y)/2};
+    EZ.X+=nm.x-om.x;EZ.Y+=nm.y-om.y;ezoom(EZ.z*nd/od,nm.x,nm.y)}
+  eptr[e.pointerId]=p};
+function eup(e){
+  if(eq){drag=-1;return}
+  var had=!!eptr[e.pointerId];delete eptr[e.pointerId];
+  if(!had||Object.keys(eptr).length)return;
+  var s0=sw0;sw0=null;
+  if(epin)return;
+  var dx=e.clientX-(s0?s0.x:0),dy=e.clientY-(s0?s0.y:0),now=Date.now();
+  if(s0&&EZ.z<=1.02&&e.type==='pointerup'&&Math.abs(dx)>50&&Math.abs(dx)>1.5*Math.abs(dy)&&now-s0.t<800){eGo(dx<0?1:-1);return}
+  if(!emv&&now-et0<300&&e.type==='pointerup'){
+    if(now-elast<350){elast=0;if(EZ.z>1.05)ezoom(1,0,0);else ezoom(3,ep0.x,ep0.y)}else elast=now}}
+ew.onpointerup=eup;ew.onpointercancel=function(e){sw0=null;eup(e)};
+ew.addEventListener('wheel',function(e){if(eq)return;e.preventDefault();var p=erel(e);ezoom(EZ.z*(e.deltaY<0?1.2:1/1.2),p.x,p.y)},{passive:false});
+window.addEventListener('resize',function(){if($('ed').classList.contains('on'))efit()});
 $('eAuto').onclick=function(){eq=cp(detect(eimg,true)||FULL);edraw()};
 $('eFull').onclick=function(){eq=cp(FULL);edraw()};
 $('eRot').onclick=async function(){var p=pages[ei];p.rot=(p.rot+90)%360;p.quad=null;p.manual=false;if(p.flat)await rotFlat(p);p.dirty=true;persist();thumb(p);openEd(ei)};
 $('eDel').onclick=function(){pages.splice(ei,1);$('ed').classList.remove('on');render()};
 $('eNo').onclick=function(){$('ed').classList.remove('on')};
 $('eOk').onclick=function(){var p=pages[ei];if(em===1){p.quad=eq;p.manual=true;flat(p);thumb(p)}$('ed').classList.remove('on')};
-function swap(d){var j=ei+d;if(j<0||j>=pages.length)return;var t=pages[ei];pages[ei]=pages[j];pages[j]=t;render();openEd(j)}
-$('ePrev').onclick=function(){swap(-1)};$('eNext').onclick=function(){swap(1)};
 
 // ---------- ayarlar ve PDF ----------
 $('done').onclick=function(){$('sh').classList.add('on')};
