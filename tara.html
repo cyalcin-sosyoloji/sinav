@@ -499,15 +499,21 @@ function edraw(){var w=ec.width,h=ec.height;ex.drawImage(eimg,0,0);if(!eq)return
   ex.fillStyle='rgba(47,107,255,.2)';ex.fill();ex.lineWidth=Math.max(2,w/250);ex.strokeStyle='#2F6BFF';ex.stroke();
   eq.forEach(function(q){ex.beginPath();ex.arc(q[0]*w,q[1]*h,Math.max(10,w/40),0,7);ex.fillStyle='#fff';ex.fill();ex.stroke()})}
 function eui(){var c=em===1;$('eh').textContent=c?'Köşeleri parmakla sürükleyin':'Kaydır: sayfa değiştir · Sıkıştır / çift dokun: yakınlaştır';$('eAuto').style.display=$('eFull').style.display=c?'':'none';$('eCrop').style.display=(!c&&pages[ei]&&pages[ei].blob)?'':'none'}
-var eTok=0,sw0=null;
+var eTok=0,sw0=null,PV={};
+function pvKey(p){return [$('sens').value,p.rot,p.flat?1:0,p.manual?1:0,JSON.stringify(p.quad),$('pad').value,$('fix').checked].join('|')}
+function pvHit(p){var h=PV[p.id];return h&&h.k===pvKey(p)?h.c:null}
+async function pviewC(p){var c=pvHit(p);if(c)return c;c=await pview(p);PV[p.id]={k:pvKey(p),c:c};return c}
+function pvTrim(){var keep={};[ei-1,ei,ei+1].forEach(function(j){if(pages[j])keep[pages[j].id]=1});Object.keys(PV).forEach(function(k){if(!keep[k])delete PV[k]})}
+function pvPre(j){var p=pages[j];if(!p||pvHit(p))return;TQ=TQ.then(function(){return pvHit(p)||pviewC(p)}).catch(function(){})}
 async function openEd(i,dir){
   if(i<0||i>=pages.length)return;
   var tok=++eTok,p=pages[i];ei=i;em=0;eq=null;drag=-1;sw0=null;
-  $('et').textContent='Sayfa '+(i+1)+' / '+pages.length;eui();$('ed').classList.add('on');ec.style.opacity=.4;
-  var im=null;try{im=await pview(p)}catch(e){}
+  $('et').textContent='Sayfa '+(i+1)+' / '+pages.length;eui();$('ed').classList.add('on');
+  var im=pvHit(p);if(!im){ec.style.opacity=.4;try{im=await pviewC(p)}catch(e){}}
   if(tok!==eTok)return;
   ec.style.opacity=1;if(!im)return;
   eimg=im;ec.width=eimg.width;ec.height=eimg.height;EZ.W=ec.width;EZ.H=ec.height;efit();edraw();
+  pvTrim();if(dir<0){pvPre(i-1);pvPre(i+1)}else{pvPre(i+1);pvPre(i-1)}
   if(dir&&$('ew').animate)$('ew').animate([{transform:'translateX('+(dir*50)+'px)',opacity:.3},{transform:'none',opacity:1}],{duration:170,easing:'ease-out'})}
 function eGo(d){var j=ei+d;
   if(j<0||j>=pages.length){if($('ew').animate)$('ew').animate([{transform:'translateX('+(-d*24)+'px)'},{transform:'none'}],{duration:160});return}
