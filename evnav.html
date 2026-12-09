@@ -54,6 +54,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 </div>
 <div id="spd" class="card" hidden><div><span id="sv">0</span><small>km/s</small></div></div>
 <div id="side">
+  <button data-act="loc" title="Konumum">📍</button>
   <button data-act="rc" id="rc" hidden title="Takip">◎</button>
   <button data-act="voice" id="vb" title="Ses">🔊</button>
   <button data-act="theme" id="tb" title="Tema">☾</button>
@@ -97,6 +98,7 @@ map.on('load',()=>{
   map.addLayer({id:'done',type:'line',source:'done',layout:{'line-cap':'round'},paint:{'line-color':'#9bb7f0','line-width':7,'line-opacity':.6}});
   map.on('click','alts',e=>{const i=e.features[0].properties.i;selectRoute(+i)});
   setTheme(night0);
+  locate(true);
 });
 map.on('dragstart',e=>{if(S.nav&&e.originalEvent){S.follow=false;$('#rc').hidden=false}});
 
@@ -105,8 +107,16 @@ let st;
 $('#q').addEventListener('input',e=>{clearTimeout(st);const q=e.target.value.trim();if(q.length<3){$('#res').innerHTML='';return}
   st=setTimeout(async()=>{try{const r=await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&countrycodes=tr&accept-language=tr&q='+encodeURIComponent(q));S.sr=await r.json();
     $('#res').innerHTML=S.sr.map((x,i)=>`<button data-act="pick" data-i="${i}">${esc(x.display_name)}</button>`).join('')||'<button disabled>Sonuç yok. Adresi daha ayrıntılı yazın.</button>'}catch{toast('Arama başarısız, tekrar deneyin')}},600)});
-function origin(){return new Promise(res=>{const fb=()=>{toast('Konum alınamadı, başlangıç olarak harita merkezi kullanıldı');const c=map.getCenter();res([c.lng,c.lat])};
-  if(!navigator.geolocation)return fb();navigator.geolocation.getCurrentPosition(p=>res([p.coords.longitude,p.coords.latitude]),fb,{timeout:6000,enableHighAccuracy:true})})}
+let meMk;
+function setMe(p,fly){S.me=p;S.pickMode=false;if(!meMk){const el=document.createElement('div');el.style.cssText='width:16px;height:16px;border-radius:50%;background:#4a86ff;border:3px solid #fff;box-shadow:0 0 0 6px #4a86ff44';meMk=new maplibregl.Marker({element:el})}meMk.setLngLat(p).addTo(map);if(fly)map.flyTo({center:p,zoom:13})}
+function locate(fly){return new Promise(res=>{
+  if(!navigator.geolocation){S.pickMode=true;toast('Bu tarayıcı konumu desteklemiyor. Haritaya dokunarak başlangıç seçin.');return res(null)}
+  navigator.geolocation.getCurrentPosition(p=>{const q=[p.coords.longitude,p.coords.latitude];setMe(q,fly);res(q)},
+    err=>{S.pickMode=true;toast(err.code==1?'Konum izni engelli. Adres çubuğundaki kilitten izin verin ya da haritaya dokunarak başlangıç seçin.':'Konum alınamadı. Haritaya dokunarak başlangıç seçin.');res(null)},
+    {timeout:12000,enableHighAccuracy:false,maximumAge:60000})})}
+function fallback(){toast('Başlangıç olarak harita merkezi kullanıldı');const c=map.getCenter();return [c.lng,c.lat]}
+async function origin(){return S.me||(await locate(true))||fallback()}
+map.on('click',e=>{if(S.pickMode&&!S.nav&&!e.defaultPrevented){setMe([e.lngLat.lng,e.lngLat.lat]);toast('Başlangıç noktası seçildi')}});
 
 /* ---------- rota ---------- */
 async function getRoutes(locs){
@@ -243,6 +253,7 @@ document.addEventListener('click',async e=>{
   else if(a=='x'){clearAll()}
   else if(a=='mult'){S.mult=S.mult==1?4:S.mult==4?10:1;b.textContent=S.mult+'×'}
   else if(a=='via'){const c=S.stations.find(s=>s.id==b.dataset.id);document.querySelectorAll('.maplibregl-popup').forEach(p=>p.remove());if(c)reroute(S.nav&&S.pos?S.pos:S.start,c)}
+  else if(a=='loc'){S.me=null;locate(true)}
   else if(a=='rc'){S.follow=true;b.hidden=true}
   else if(a=='voice'){S.voice=!S.voice;b.textContent=S.voice?'🔊':'🔇';if(!S.voice)speechSynthesis.cancel()}
   else if(a=='theme')setTheme(!isNight);
