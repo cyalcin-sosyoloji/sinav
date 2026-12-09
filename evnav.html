@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="tr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>EV Navigasyon</title>
+<link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
+<style>
+:root{--bg:#1b1c20;--pn:#2a2c33;--tx:#f4f4f1;--mu:#9a9ca4;--ac:#ffd21f;--ok:#2fc46b;--rt:#4a86ff}
+body.light{--bg:#fff;--pn:#f1f1ee;--tx:#1b1c20;--mu:#6b6d75}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;font:15px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--tx)}
+#map{position:fixed;inset:0}
+.card{background:var(--bg);color:var(--tx);border-radius:18px;box-shadow:0 6px 24px #0007}
+.pad{padding:14px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.mu{color:var(--mu)}
+button{font:inherit;color:inherit;cursor:pointer}
+.btn{border:0;border-radius:12px;padding:12px 16px;font-weight:600;background:var(--pn)}
+.btn.p{background:var(--ac);color:#111;flex:1}
+#top{position:fixed;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top,0px));max-width:520px;margin:auto}
+#q{width:100%;border:0;outline:0;font:inherit;font-size:17px;padding:15px 16px;border-radius:18px;background:var(--bg);color:var(--tx);box-shadow:0 6px 24px #0007}
+#res{margin-top:6px;border-radius:14px;overflow:hidden;background:var(--bg)}
+#res button{display:block;width:100%;text-align:left;border:0;background:none;padding:11px 14px;border-top:1px solid var(--pn);font-size:14px}
+#man{position:fixed;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top,0px));max-width:520px;margin:auto;display:flex;gap:14px;align-items:center;padding:14px 16px}
+#man svg{flex:none;color:var(--ac);transition:transform .2s}
+#md{font-size:30px;line-height:1}
+#mt{margin-top:4px;font-weight:600}
+#mn{color:var(--mu);font-size:13px}
+#spd{position:fixed;left:12px;bottom:calc(190px + env(safe-area-inset-bottom,0px));width:68px;height:68px;border-radius:50%;display:grid;place-items:center;text-align:center;font-weight:700;font-size:24px;line-height:1}
+#spd small{display:block;font-size:11px;font-weight:500;color:var(--mu)}
+#side{position:fixed;right:12px;bottom:calc(190px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:8px}
+#side button{width:46px;height:46px;border:0;border-radius:50%;background:var(--bg);box-shadow:0 4px 14px #0006;font-size:18px}
+#sheet{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));max-width:520px;margin:auto}
+#sheet .row+.row,#sheet .row+.chips,#sheet .mu+.row{margin-top:10px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px}
+.chip{flex:none;border:2px solid transparent;border-radius:12px;background:var(--pn);padding:8px 12px;font-weight:600}
+.chip.on{border-color:var(--ac)}
+.chg{flex:none;width:210px;border-radius:12px;background:var(--pn);padding:10px;display:flex;flex-direction:column;gap:4px;font-size:13px}
+.chg b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chg button{margin-top:4px;border:0;border-radius:8px;padding:7px;background:var(--ok);color:#06210f;font-weight:700}
+.ev{width:28px;height:28px;border-radius:50%;background:var(--ok);color:#06210f;display:grid;place-items:center;font-size:15px;border:2px solid #fff;cursor:pointer}
+.car{width:34px;height:34px;background:var(--ac);clip-path:polygon(50% 0,100% 100%,50% 78%,0 100%)}
+#toast{position:fixed;left:50%;top:90px;transform:translateX(-50%);background:#000c;color:#fff;padding:9px 14px;border-radius:12px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .25s;max-width:90%;text-align:center}
+#toast.on{opacity:1}
+.maplibregl-popup-content{color:#111;font:13px system-ui}
+.maplibregl-popup-content button{margin-top:6px;border:0;border-radius:8px;padding:7px 10px;background:#2fc46b;font-weight:700}
+@media (prefers-reduced-motion:reduce){#man svg{transition:none}}
+</style></head>
+<body>
+<div id="map"></div>
+<div id="top"><input id="q" placeholder="Nereye gidiyoruz?" autocomplete="off"><div id="res"></div></div>
+<div id="man" class="card" hidden>
+  <svg id="arrow" viewBox="0 0 24 24" width="48" height="48"><path d="M12 3l7 9h-4v9H9v-9H5z" fill="currentColor"/></svg>
+  <div><div id="md"></div><div id="mt"></div><div id="mn"></div></div>
+</div>
+<div id="spd" class="card" hidden><div><span id="sv">0</span><small>km/s</small></div></div>
+<div id="side">
+  <button data-act="rc" id="rc" hidden title="Takip">◎</button>
+  <button data-act="voice" id="vb" title="Ses">🔊</button>
+  <button data-act="theme" id="tb" title="Tema">☾</button>
+</div>
+<div id="sheet"></div>
+<div id="toast"></div>
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const S={routes:[],sel:0,dest:null,name:'',nav:false,sim:false,idx:0,said:{},voice:true,stations:[],mult:1,off:0,follow:true,pos:null,start:null,d:0,mk:[],lastDone:0};
+const cur=()=>S.routes[S.sel];
+const fmtD=m=>m>=1000?(m/1000).toFixed(m>=10000?0:1).replace('.',',')+' km':Math.max(10,Math.round(m/10)*10)+' m';
+const fmtT=s=>{const m=Math.round(s/60);return m>=60?Math.floor(m/60)+' sa '+(m%60)+' dk':m+' dk'};
+const clock=d=>d.toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'});
+function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),3200)}
+
+/* ---------- geometri ---------- */
+const R=6371000,rad=Math.PI/180;
+function hav(a,b){const dl=(b[1]-a[1])*rad,dg=(b[0]-a[0])*rad,x=Math.sin(dl/2)**2+Math.cos(a[1]*rad)*Math.cos(b[1]*rad)*Math.sin(dg/2)**2;return 2*R*Math.asin(Math.sqrt(x))}
+function brg(a,b){const y=Math.sin((b[0]-a[0])*rad)*Math.cos(b[1]*rad),x=Math.cos(a[1]*rad)*Math.sin(b[1]*rad)-Math.sin(a[1]*rad)*Math.cos(b[1]*rad)*Math.cos((b[0]-a[0])*rad);return (Math.atan2(y,x)/rad+360)%360}
+function dec(s){let i=0,la=0,lo=0,o=[];while(i<s.length){let b,sh=0,r=0;do{b=s.charCodeAt(i++)-63;r|=(b&31)<<sh;sh+=5}while(b>=32);la+=(r&1)?~(r>>1):r>>1;sh=0;r=0;do{b=s.charCodeAt(i++)-63;r|=(b&31)<<sh;sh+=5}while(b>=32);lo+=(r&1)?~(r>>1):r>>1;o.push([lo/1e6,la/1e6])}return o}
+function at(r,d){let lo=0,hi=r.cum.length-1;while(lo<hi){const m=(lo+hi)>>1;r.cum[m]<d?lo=m+1:hi=m}const i=Math.max(1,lo),t=(d-r.cum[i-1])/((r.cum[i]-r.cum[i-1])||1),a=r.pts[i-1],b=r.pts[i];return [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]}
+
+/* ---------- harita ---------- */
+const night0=(h=>h<7||h>=19)(new Date().getHours());
+const map=new maplibregl.Map({container:'map',center:[35,39],zoom:5.2,attributionControl:{compact:true},style:{version:8,sources:{
+  day:{type:'raster',tiles:['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],tileSize:256,maxzoom:19,attribution:'© OpenStreetMap'},
+  night:{type:'raster',tiles:['https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png'],tileSize:256,maxzoom:19,attribution:'© OpenStreetMap © CARTO'}},
+  layers:[{id:'day',type:'raster',source:'day'},{id:'night',type:'raster',source:'night'}]}});
+const carEl=document.createElement('div');carEl.className='car';
+const car=new maplibregl.Marker({element:carEl,rotationAlignment:'map',pitchAlignment:'map'});
+let isNight;
+function setTheme(n){isNight=n;map.setLayoutProperty('night','visibility',n?'visible':'none');map.setLayoutProperty('day','visibility',n?'none':'visible');document.body.classList.toggle('light',!n);$('#tb').textContent=n?'☀':'☾'}
+const FC=f=>({type:'FeatureCollection',features:f});
+map.on('load',()=>{
+  ['alts','route','done'].forEach(s=>map.addSource(s,{type:'geojson',data:FC([])}));
+  map.addLayer({id:'alts',type:'line',source:'alts',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#8a8d96','line-width':6,'line-opacity':.85}});
+  map.addLayer({id:'rcase',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#fff','line-width':11}});
+  map.addLayer({id:'route',type:'line',source:'route',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#4a86ff','line-width':7}});
+  map.addLayer({id:'done',type:'line',source:'done',layout:{'line-cap':'round'},paint:{'line-color':'#9bb7f0','line-width':7,'line-opacity':.6}});
+  map.on('click','alts',e=>{const i=e.features[0].properties.i;selectRoute(+i)});
+  setTheme(night0);
+});
+map.on('dragstart',e=>{if(S.nav&&e.originalEvent){S.follow=false;$('#rc').hidden=false}});
+
+/* ---------- arama ---------- */
+let st;
+$('#q').addEventListener('input',e=>{clearTimeout(st);const q=e.target.value.trim();if(q.length<3){$('#res').innerHTML='';return}
+  st=setTimeout(async()=>{try{const r=await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&countrycodes=tr&accept-language=tr&q='+encodeURIComponent(q));S.sr=await r.json();
+    $('#res').innerHTML=S.sr.map((x,i)=>`<button data-act="pick" data-i="${i}">${esc(x.display_name)}</button>`).join('')||'<button disabled>Sonuç yok. Adresi daha ayrıntılı yazın.</button>'}catch{toast('Arama başarısız, tekrar deneyin')}},600)});
+function origin(){return new Promise(res=>{const fb=()=>{toast('Konum alınamadı, başlangıç olarak harita merkezi kullanıldı');const c=map.getCenter();res([c.lng,c.lat])};
+  if(!navigator.geolocation)return fb();navigator.geolocation.getCurrentPosition(p=>res([p.coords.longitude,p.coords.latitude]),fb,{timeout:6000,enableHighAccuracy:true})})}
+
+/* ---------- rota ---------- */
+async function getRoutes(locs){
+  const body={locations:locs.map(p=>({lon:p[0],lat:p[1],type:'break'})),costing:'auto',directions_options:{language:'tr-TR',units:'kilometers'},alternates:locs.length==2?2:0};
+  const r=await fetch('https://valhalla1.openstreetmap.de/route',{method:'POST',body:JSON.stringify(body)});
+  const j=await r.json();if(!j.trip)throw new Error(j.error||'Rota bulunamadı');
+  return [j.trip,...(j.alternates||[]).map(a=>a.trip)].map(build);
+}
+function build(t){
+  const pts=[],mans=[];
+  t.legs.forEach((l,li)=>{const s=dec(l.shape),off=pts.length?pts.length-1:0;if(pts.length)s.shift();pts.push(...s);
+    l.maneuvers.forEach(m=>{if(li>0&&m.type<=3)return;mans.push({...m,idx:m.begin_shape_index+off})})});
+  const cum=[0];for(let i=1;i<pts.length;i++)cum[i]=cum[i-1]+hav(pts[i-1],pts[i]);
+  return {pts,mans,cum,dist:cum[cum.length-1],time:t.summary.time,ch:[]};
+}
+function drawRoutes(){
+  const r=cur();
+  map.getSource('route').setData(FC([{type:'Feature',geometry:{type:'LineString',coordinates:r.pts}}]));
+  map.getSource('alts').setData(FC(S.routes.map((x,i)=>i==S.sel?null:{type:'Feature',properties:{i},geometry:{type:'LineString',coordinates:x.pts}}).filter(Boolean)));
+  map.getSource('done').setData(FC([]));
+}
+function fit(){const b=new maplibregl.LngLatBounds();cur().pts.forEach(p=>b.extend(p));map.fitBounds(b,{padding:{top:90,bottom:260,left:40,right:40},pitch:0,bearing:0,duration:800})}
+function selectRoute(i){S.sel=i;drawRoutes();placeCh(cur());renderPreview()}
+async function plan(o){
+  try{toast('Rota hesaplanıyor…');S.start=o;S.routes=await getRoutes([o,S.dest]);S.sel=0;drawRoutes();fit();
+    await fetchCh(cur());placeCh(cur());renderPreview()}catch(e){toast(e.message)}
+}
+async function reroute(p,via){
+  toast('Rota yeniden hesaplanıyor…');
+  try{S.routes=await getRoutes([p,...(via?[[via.lon,via.lat]]:[]),S.dest]);S.sel=0;S.idx=0;S.d=0;S.said={};S.off=0;drawRoutes();
+    if(!via){await fetchCh(cur())}placeCh(cur());S.nav?renderNav():(fit(),renderPreview())}catch(e){toast(e.message)}
+}
+
+/* ---------- şarj istasyonları (Overpass) ---------- */
+async function fetchCh(r){
+  const sp=Math.max(2000,r.dist/150);let last=-1e9;const c=[];
+  r.pts.forEach((p,i)=>{if(r.cum[i]-last>=sp){last=r.cum[i];c.push(p[1].toFixed(4),p[0].toFixed(4))}});
+  const e=r.pts[r.pts.length-1];c.push(e[1].toFixed(4),e[0].toFixed(4));
+  const q=`[out:json][timeout:25];node["amenity"="charging_station"](around:2500,${c.join(',')});out body 300;`;
+  try{const j=await(await fetch('https://overpass-api.de/api/interpreter',{method:'POST',body:'data='+encodeURIComponent(q)})).json();
+    S.stations=j.elements.map(x=>({id:x.id,lat:x.lat,lon:x.lon,t:x.tags||{}}))}catch{S.stations=[];toast('Şarj istasyonları alınamadı')}
+}
+function placeCh(r){
+  const k=Math.max(1,Math.floor(r.pts.length/1500));
+  r.ch=S.stations.map(s=>{let b=1e12,bi=0;for(let i=0;i<r.pts.length;i+=k){const d=hav([s.lon,s.lat],r.pts[i]);if(d<b){b=d;bi=i}}return {...s,off:b,along:r.cum[bi]}})
+    .filter(c=>c.off<2600).sort((a,b)=>a.along-b.along);
+  S.mk.forEach(m=>m.remove());S.mk=[];
+  r.ch.slice(0,200).forEach(c=>{const el=document.createElement('div');el.className='ev';el.textContent='⚡';
+    el.onclick=ev=>{ev.stopPropagation();new maplibregl.Popup({offset:16}).setLngLat([c.lon,c.lat]).setHTML(`<b>${esc(chName(c))}</b><br>${esc(sockets(c))}<br><button data-act="via" data-id="${c.id}">Durak ekle</button>`).addTo(map)};
+    S.mk.push(new maplibregl.Marker({element:el}).setLngLat([c.lon,c.lat]).addTo(map))});
+}
+const chName=c=>c.t.name||c.t.operator||c.t.brand||'Şarj noktası';
+function sockets(c){const m=[['ccs','CCS'],['type2_combo','CCS'],['chademo','CHAdeMO'],['type2','Type 2']],o=new Set();
+  m.forEach(([k,n])=>{if(c.t['socket:'+k]){const p=c.t['socket:'+k+':output'];o.add(n+(p?' '+p.replace(/\s*kW/i,'')+' kW':''))}});
+  return o.size?[...o].join(' · '):(c.t.capacity?c.t.capacity+' soket':'Soket bilgisi yok')}
+
+/* ---------- arayüz durumları ---------- */
+function renderPreview(){
+  const r=cur(),eta=new Date(Date.now()+r.time*1000);
+  $('#sheet').innerHTML=`<div class="card pad">
+   <div class="row"><b>${esc(S.name)}</b><button class="btn" data-act="x">✕</button></div>
+   <div class="chips" style="margin-top:10px">${S.routes.map((x,i)=>`<button class="chip ${i==S.sel?'on':''}" data-act="alt" data-i="${i}">${fmtT(x.time)} · ${fmtD(x.dist)}</button>`).join('')}</div>
+   <div class="mu" style="margin-top:10px">Tahmini varış ${clock(eta)} · rota üzerinde ${r.ch.length} şarj noktası</div>
+   <div class="row"><button class="btn p" data-act="go">Yola çık</button><button class="btn" data-act="sim">Simüle et</button></div></div>`;
+}
+function renderNav(){
+  const r=cur();
+  $('#sheet').innerHTML=`<div class="card pad">
+   <div class="row"><div><b id="eta" style="font-size:20px"></b> <span id="rem" class="mu"></span></div>
+   <div class="row" style="gap:6px">${S.sim?`<button class="btn" data-act="mult">${S.mult}×</button>`:''}<button class="btn" data-act="end">Bitir</button></div></div>
+   <div class="chips" id="chs"></div></div>`;
+  chList();
+}
+function chList(){
+  const r=cur(),el=$('#chs');if(!el)return;const d0=r.cum[S.idx];
+  const l=r.ch.filter(c=>c.along>d0+300).slice(0,6);
+  el.innerHTML=l.length?l.map(c=>`<div class="chg"><b>${esc(chName(c))}</b><span class="mu">${fmtD(c.along-d0)} ileride</span><span>${esc(sockets(c))}</span><button data-act="via" data-id="${c.id}">Durak ekle</button></div>`).join(''):'<span class="mu">Önümüzdeki bölümde şarj noktası bulunamadı.</span>';
+}
+function setNavUI(on){['#man','#spd'].forEach(s=>$(s).hidden=!on);$('#top').hidden=on;$('#rc').hidden=true}
+
+/* ---------- sesli yönlendirme ---------- */
+function say(t){if(!S.voice||!('speechSynthesis'in window))return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='tr-TR';const v=speechSynthesis.getVoices().find(v=>v.lang&&v.lang.toLowerCase().startsWith('tr'));if(v)u.voice=v;speechSynthesis.speak(u)}
+const spk=d=>d>=1000?(d/1000).toFixed(1).replace('.',',')+' kilometre':Math.max(50,Math.round(d/50)*50)+' metre';
+const rot=t=>({9:45,10:90,11:135,12:180,13:-180,14:-135,15:-90,16:-45,18:45,19:-45,20:45,21:-45,23:20,24:-20,36:30,37:-30,5:90,6:-90,26:60,27:30}[t]||0);
+
+/* ---------- navigasyon ---------- */
+let watchId,timer,lock;
+async function startNav(sim){
+  const r=cur();S.nav=true;S.sim=sim;S.idx=0;S.d=0;S.said={};S.off=0;S.follow=true;
+  setNavUI(true);renderNav();car.setLngLat(r.pts[0]).addTo(map);
+  say('Rota başlıyor. '+(r.mans[0]?r.mans[0].instruction:''));
+  try{lock=await navigator.wakeLock.request('screen')}catch{}
+  if(sim){timer=setInterval(()=>{const r=cur();S.d=Math.min(S.d+16.7*S.mult*.2,r.dist-1);onPos(at(r,S.d),60)},200)}
+  else if(navigator.geolocation){watchId=navigator.geolocation.watchPosition(p=>onPos([p.coords.longitude,p.coords.latitude],(p.coords.speed||0)*3.6,p.coords.heading),()=>toast('Konum izni gerekli'),{enableHighAccuracy:true,maximumAge:0})}
+}
+function stopNav(msg){
+  S.nav=false;clearInterval(timer);if(watchId!=null)navigator.geolocation.clearWatch(watchId);watchId=null;
+  try{lock&&lock.release()}catch{};car.remove();setNavUI(false);speechSynthesis&&speechSynthesis.cancel();
+  if(msg){toast(msg);say(msg);clearAll()}else{renderPreview();fit()}
+}
+function clearAll(){S.routes=[];S.mk.forEach(m=>m.remove());S.mk=[];['route','alts','done'].forEach(s=>map.getSource(s).setData(FC([])));$('#sheet').innerHTML='';$('#q').value='';map.easeTo({pitch:0,bearing:0,duration:600})}
+function onPos(p,spd,head){
+  const r=cur();let b=S.idx,bd=1e12;const e=Math.min(r.pts.length,S.idx+600);
+  for(let i=S.idx;i<e;i++){const d=hav(p,r.pts[i]);if(d<bd){bd=d;b=i}}
+  S.off=bd>60?S.off+1:0;
+  if(!S.sim&&S.off>=4){S.off=0;S.pos=p;return reroute(p)}
+  S.idx=b;S.pos=p;const q=bd<40?r.pts[b]:p;
+  if(head==null||isNaN(head))head=brg(r.pts[b],r.pts[Math.min(b+4,r.pts.length-1)]);
+  car.setLngLat(q).setRotation(head);
+  const mi=r.mans.findIndex(m=>m.idx>b),m=r.mans[mi];
+  if(!m||(mi==r.mans.length-1&&r.cum[m.idx]-r.cum[b]<25))return stopNav('Varış noktasına ulaştınız');
+  const dm=r.cum[m.idx]-r.cum[b];
+  $('#md').textContent=fmtD(dm);$('#mt').textContent=m.instruction;
+  const nx=r.mans[mi+1];$('#mn').textContent=nx?'Sonra: '+nx.instruction:'';
+  $('#arrow').style.transform=`rotate(${rot(m.type)}deg)`;$('#sv').textContent=Math.round(spd);
+  const rem=r.dist-r.cum[b];$('#eta')&&($('#eta').textContent=clock(new Date(Date.now()+r.time*(rem/r.dist)*1000)));
+  $('#rem')&&($('#rem').textContent=fmtT(r.time*(rem/r.dist))+' · '+fmtD(rem));
+  const v=spd/3.6,far=Math.max(450,v*30),near=Math.max(80,v*6),sd=S.said[m.idx]|0,txt=m.verbal_pre_transition_instruction||m.instruction;
+  if(dm<near&&!(sd&2)){S.said[m.idx]=3;say(txt)}
+  else if(dm<far&&!sd){S.said[m.idx]=1;say(spk(dm)+' sonra, '+txt)}
+  if(S.follow){const z=(spd>90?14.6:spd>50?15.6:16.4)+(dm<150?.7:0);map.easeTo({center:q,bearing:head,pitch:55,zoom:z,offset:[0,150],duration:250,easing:x=>x})}
+  const now=Date.now();
+  if(now-S.lastDone>1500){S.lastDone=now;map.getSource('done').setData(FC([{type:'Feature',geometry:{type:'LineString',coordinates:r.pts.slice(0,b+1)}}]));chList()}
+}
+
+/* ---------- olaylar ---------- */
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act;
+  if(a=='pick'){const x=S.sr[+b.dataset.i];$('#res').innerHTML='';S.name=x.name||x.display_name.split(',')[0];$('#q').value=S.name;S.dest=[+x.lon,+x.lat];speechSynthesis.cancel();await plan(await origin())}
+  else if(a=='alt')selectRoute(+b.dataset.i);
+  else if(a=='go')startNav(false);
+  else if(a=='sim')startNav(true);
+  else if(a=='end')stopNav();
+  else if(a=='x'){clearAll()}
+  else if(a=='mult'){S.mult=S.mult==1?4:S.mult==4?10:1;b.textContent=S.mult+'×'}
+  else if(a=='via'){const c=S.stations.find(s=>s.id==b.dataset.id);document.querySelectorAll('.maplibregl-popup').forEach(p=>p.remove());if(c)reroute(S.nav&&S.pos?S.pos:S.start,c)}
+  else if(a=='rc'){S.follow=true;b.hidden=true}
+  else if(a=='voice'){S.voice=!S.voice;b.textContent=S.voice?'🔊':'🔇';if(!S.voice)speechSynthesis.cancel()}
+  else if(a=='theme')setTheme(!isNight);
+});
+</script>
+</body></html>
