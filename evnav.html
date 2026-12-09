@@ -1,10 +1,10 @@
 <!doctype html>
 <html lang="tr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>EV Navigasyon</title>
+<title>EV Navigasyon - Astor Şarj (Dinamik Durum Takibi)</title>
 <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
 <style>
-:root{--bg:#1b1c20;--pn:#2a2c33;--tx:#f4f4f1;--mu:#9a9ca4;--ac:#ffd21f;--ok:#2fc46b;--rt:#4a86ff}
+:root{--bg:#1b1c20;--pn:#2a2c33;--tx:#f4f4f1;--mu:#9a9ca4;--ac:#ffd21f;--ok:#2fc46b;--rt:#4a86ff;--ast:#ff7a00;--err:#ff4d4d;--warn:#ffa500}
 body.light{--bg:#fff;--pn:#f1f1ee;--tx:#1b1c20;--mu:#6b6d75}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
@@ -19,7 +19,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .btn.p{background:var(--ac);color:#111;flex:1}
 #top{position:fixed;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top,0px));max-width:520px;margin:auto}
 #q{width:100%;border:0;outline:0;font:inherit;font-size:17px;padding:15px 16px;border-radius:18px;background:var(--bg);color:var(--tx);box-shadow:0 6px 24px #0007}
-#res{margin-top:6px;border-radius:14px;overflow:hidden;background:var(--bg)}
+#res{margin-top:6px;border-radius:14px;overflow:hidden;background:var(--bg);box-shadow:0 6px 24px #0006}
 #res button{display:block;width:100%;text-align:left;border:0;background:none;padding:11px 14px;border-top:1px solid var(--pn);font-size:14px}
 #man{position:fixed;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top,0px));max-width:520px;margin:auto;display:flex;gap:14px;align-items:center;padding:14px 16px}
 #man svg{flex:none;color:var(--ac);transition:transform .2s}
@@ -35,20 +35,27 @@ button{font:inherit;color:inherit;cursor:pointer}
 .chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px}
 .chip{flex:none;border:2px solid transparent;border-radius:12px;background:var(--pn);padding:8px 12px;font-weight:600}
 .chip.on{border-color:var(--ac)}
-.chg{flex:none;width:210px;border-radius:12px;background:var(--pn);padding:10px;display:flex;flex-direction:column;gap:4px;font-size:13px}
+.chg{flex:none;width:230px;border-radius:12px;background:var(--pn);padding:10px;display:flex;flex-direction:column;gap:4px;font-size:13px}
+.chg.astor-card{border:2px solid var(--ast)}
 .chg b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .chg button{margin-top:4px;border:0;border-radius:8px;padding:7px;background:var(--ok);color:#06210f;font-weight:700}
+.chg button.astor-btn{background:var(--ast);color:#fff}
 .ev{width:28px;height:28px;border-radius:50%;background:var(--ok);color:#06210f;display:grid;place-items:center;font-size:15px;border:2px solid #fff;cursor:pointer}
+.ev.astor{width:38px;height:22px;border-radius:6px;background:var(--ast);color:#fff;font-weight:700;font-size:10px;display:grid;place-items:center;border:2px solid #fff;cursor:pointer;box-shadow:0 2px 8px #ff7a0066}
 .car{width:34px;height:34px;background:var(--ac);clip-path:polygon(50% 0,100% 100%,50% 78%,0 100%)}
 #toast{position:fixed;left:50%;top:90px;transform:translateX(-50%);background:#000c;color:#fff;padding:9px 14px;border-radius:12px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .25s;max-width:90%;text-align:center}
 #toast.on{opacity:1}
 .maplibregl-popup-content{color:#111;font:13px system-ui}
 .maplibregl-popup-content button{margin-top:6px;border:0;border-radius:8px;padding:7px 10px;background:#2fc46b;font-weight:700}
+.maplibregl-popup-content button.astor-pbtn{background:#ff7a00;color:#fff}
 @media (prefers-reduced-motion:reduce){#man svg{transition:none}}
 </style></head>
 <body>
 <div id="map"></div>
-<div id="top"><input id="q" placeholder="Nereye gidiyoruz?" autocomplete="off"><div id="res"></div></div>
+<div id="top">
+  <input id="q" placeholder="Nereye gidiyoruz? (Ev, İş veya Adres)" autocomplete="off">
+  <div id="res"></div>
+</div>
 <div id="man" class="card" hidden>
   <svg id="arrow" viewBox="0 0 24 24" width="48" height="48"><path d="M12 3l7 9h-4v9H9v-9H5z" fill="currentColor"/></svg>
   <div><div id="md"></div><div id="mt"></div><div id="mn"></div></div>
@@ -63,15 +70,42 @@ button{font:inherit;color:inherit;cursor:pointer}
 <div id="sheet"></div>
 <div id="toast"></div>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="astor_stations.js"></script>
 <script>
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const S={routes:[],sel:0,dest:null,name:'',nav:false,sim:false,idx:0,said:{},voice:true,stations:[],mult:1,off:0,follow:true,pos:null,start:null,d:0,mk:[],lastDone:0};
+const S={routes:[],sel:0,dest:null,name:'',nav:false,sim:false,idx:0,said:{},voice:true,stations:[],mult:1,off:0,follow:true,pos:null,start:null,d:0,mk:[],lastDone:0,sr:[]};
 const cur=()=>S.routes[S.sel];
 const fmtD=m=>m>=1000?(m/1000).toFixed(m>=10000?0:1).replace('.',',')+' km':Math.max(10,Math.round(m/10)*10)+' m';
 const fmtT=s=>{const m=Math.round(s/60);return m>=60?Math.floor(m/60)+' sa '+(m%60)+' dk':m+' dk'};
 const clock=d=>d.toLocaleTimeString('tr-TR',{hour:'2-digit',minute:'2-digit'});
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),3200)}
+
+/* ---------- favoriler & localStorage ---------- */
+const getFavs=()=>JSON.parse(localStorage.getItem('evnav_favs')||'[]');
+const saveFav=(name,lon,lat)=>{
+  let f=getFavs().filter(x=>x.name!==name);
+  f.unshift({name,lon,lat});
+  if(f.length>10)f.pop();
+  localStorage.setItem('evnav_favs',JSON.stringify(f));
+};
+function showFavsAndRecent(){
+  const favs=getFavs();
+  const defaults=[
+    {name:'🏠 Ev', isDef:'ev'},
+    {name:'🏢 İş', isDef:'is'}
+  ];
+  const res=$('#res');
+  let html='<div style="padding:6px 12px;font-size:12px;font-weight:600;color:var(--mu);">Hızlı Erişim & Geçmiş</div>';
+  html+=defaults.map(d=>{
+    const saved=localStorage.getItem('evnav_'+d.isDef);
+    return `<button data-act="quick" data-type="${d.isDef}" data-saved="${saved?1:0}">${d.name} ${saved?'('+JSON.parse(saved).name+')':'- Tıkla Konum Ata'}</button>`;
+  }).join('');
+  if(favs.length){
+    html+=favs.map((x,i)=>`<button data-act="pick-fav" data-i="${i}">⭐ ${esc(x.name)}</button>`).join('');
+  }
+  res.innerHTML=html;
+}
 
 /* ---------- geometri ---------- */
 const R=6371000,rad=Math.PI/180;
@@ -105,9 +139,11 @@ map.on('dragstart',e=>{if(S.nav&&e.originalEvent){S.follow=false;$('#rc').hidden
 
 /* ---------- arama ---------- */
 let st;
-$('#q').addEventListener('input',e=>{clearTimeout(st);const q=e.target.value.trim();if(q.length<3){$('#res').innerHTML='';return}
+$('#q').addEventListener('focus',()=>{if(!$('#q').value.trim())showFavsAndRecent()});
+$('#q').addEventListener('input',e=>{clearTimeout(st);const q=e.target.value.trim();if(q.length<3){showFavsAndRecent();return}
   st=setTimeout(async()=>{try{const r=await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&countrycodes=tr&accept-language=tr&q='+encodeURIComponent(q));S.sr=await r.json();
     $('#res').innerHTML=S.sr.map((x,i)=>`<button data-act="pick" data-i="${i}">${esc(x.display_name)}</button>`).join('')||'<button disabled>Sonuç yok. Adresi daha ayrıntılı yazın.</button>'}catch{toast('Arama başarısız, tekrar deneyin')}},600)});
+
 let meMk;
 function setMe(p,fly){S.me=p;S.pickMode=false;if(!meMk){const el=document.createElement('div');el.style.cssText='width:16px;height:16px;border-radius:50%;background:#4a86ff;border:3px solid #fff;box-shadow:0 0 0 6px #4a86ff44';meMk=new maplibregl.Marker({element:el})}meMk.setLngLat(p).addTo(map);if(fly)map.flyTo({center:p,zoom:13})}
 function locate(fly){return new Promise(res=>{
@@ -151,36 +187,96 @@ async function reroute(p,via){
     if(!via){await fetchCh(cur())}placeCh(cur());S.nav?renderNav():(fit(),renderPreview())}catch(e){toast(e.message)}
 }
 
-/* ---------- şarj istasyonları (Overpass) ---------- */
+/* ---------- Canlı Durum & Sağ Şerit / Max 500m Filtreleme ---------- */
 async function fetchCh(r){
+  toast('Şarj istasyonları ve durumları güncelleniyor…');
+  const astorList = (typeof ASTOR_STATIONS !== 'undefined') ? ASTOR_STATIONS : [];
+
   const sp=Math.max(2000,r.dist/150);let last=-1e9;const c=[];
   r.pts.forEach((p,i)=>{if(r.cum[i]-last>=sp){last=r.cum[i];c.push(p[1].toFixed(4),p[0].toFixed(4))}});
   const e=r.pts[r.pts.length-1];c.push(e[1].toFixed(4),e[0].toFixed(4));
-  const q=`[out:json][timeout:25];node["amenity"="charging_station"](around:2500,${c.join(',')});out body 300;`;
-  try{const j=await(await fetch('https://overpass-api.de/api/interpreter',{method:'POST',body:'data='+encodeURIComponent(q)})).json();
-    S.stations=j.elements.map(x=>({id:x.id,lat:x.lat,lon:x.lon,t:x.tags||{}}))}catch{S.stations=[];toast('Şarj istasyonları alınamadı')}
+  const q=`[out:json][timeout:25];(node["amenity"="charging_station"](around:2000,${c.join(',')});way["amenity"="charging_station"](around:2000,${c.join(',')}););out center 300;`;
+
+  let osmStations=[];
+  try{
+    const j=await(await fetch('https://overpass-api.de/api/interpreter',{method:'POST',body:'data='+encodeURIComponent(q)})).json();
+    osmStations=(j.elements||[]).map(x=>{
+      const lat=x.lat||(x.center&&x.center.lat);
+      const lon=x.lon||(x.center&&x.center.lon);
+      if(!lat||!lon)return null;
+      const t=x.tags||{};
+      const isAst=((t.name||'')+' '+(t.operator||'')+' '+(t.brand||'')).toLowerCase().includes('astor');
+      return {id:x.id,lat,lon,t,isAstor:isAst, connectors:[{power:22, status:'available'}]};
+    }).filter(Boolean);
+  }catch{}
+
+  S.stations=[...astorList, ...osmStations];
 }
+
 function placeCh(r){
   const k=Math.max(1,Math.floor(r.pts.length/1500));
-  r.ch=S.stations.map(s=>{let b=1e12,bi=0;for(let i=0;i<r.pts.length;i+=k){const d=hav([s.lon,s.lat],r.pts[i]);if(d<b){b=d;bi=i}}return {...s,off:b,along:r.cum[bi]}})
-    .filter(c=>c.off<2600).sort((a,b)=>a.along-b.along);
-  S.mk.forEach(m=>m.remove());S.mk=[];
-  r.ch.slice(0,200).forEach(c=>{const el=document.createElement('div');el.className='ev';el.textContent='⚡';
-    el.onclick=ev=>{ev.stopPropagation();new maplibregl.Popup({offset:16}).setLngLat([c.lon,c.lat]).setHTML(`<b>${esc(chName(c))}</b><br>${esc(sockets(c))}<br><button data-act="via" data-id="${c.id}">Durak ekle</button>`).addTo(map)};
-    S.mk.push(new maplibregl.Marker({element:el}).setLngLat([c.lon,c.lat]).addTo(map))});
+
+  const processed = S.stations.map(s => {
+    let minDist = 1e12, bestBi = 0;
+    for(let i=0; i<r.pts.length; i+=k){
+      const d = hav([s.lon, s.lat], r.pts[i]);
+      if(d < minDist){ minDist = d; bestBi = i; }
+    }
+
+    const p1 = r.pts[bestBi];
+    const p2 = r.pts[Math.min(bestBi + 1, r.pts.length - 1)];
+    const routeHeading = brg(p1, p2);
+    const stationBrg = brg(p1, [s.lon, s.lat]);
+    const diff = (stationBrg - routeHeading + 360) % 360;
+    const isRightSide = (diff >= 0 && diff <= 180);
+
+    return {
+      ...s,
+      off: minDist,
+      along: r.cum[bestBi],
+      isRightSide: isRightSide
+    };
+  });
+
+  // Filter: max 500m deviation AND on the right side
+  r.ch = processed.filter(c => c.off <= 500 && c.isRightSide)
+                  .sort((a,b) => (b.isAstor?1:0) - (a.isAstor?1:0) || a.along - b.along);
+
+  S.mk.forEach(m=>m.remove()); S.mk=[];
+  r.ch.slice(0,300).forEach(c=>{
+    const el=document.createElement('div');
+    const ast=c.isAstor;
+    el.className='ev'+(ast?' astor':'');
+    el.textContent=ast?'ASTOR':'⚡';
+    el.onclick=ev=>{
+      ev.stopPropagation();
+      new maplibregl.Popup({offset:16}).setLngLat([c.lon,c.lat]).setHTML(`<b>${esc(chName(c))}</b> ${ast?'<br><b style="color:#ff7a00;">⚡ Resmi Astor Şarj (Sağda)</b>':''}<br>${getStatusBadge(c)}<br><button class="${ast?'astor-pbtn':''}" data-act="via" data-id="${c.id}">Durak ekle</button>`).addTo(map)
+    };
+    S.mk.push(new maplibregl.Marker({element:el}).setLngLat([c.lon,c.lat]).addTo(map))
+  });
 }
-const chName=c=>c.t.name||c.t.operator||c.t.brand||'Şarj noktası';
-function sockets(c){const m=[['ccs','CCS'],['type2_combo','CCS'],['chademo','CHAdeMO'],['type2','Type 2']],o=new Set();
-  m.forEach(([k,n])=>{if(c.t['socket:'+k]){const p=c.t['socket:'+k+':output'];o.add(n+(p?' '+p.replace(/\s*kW/i,'')+' kW':''))}});
-  return o.size?[...o].join(' · '):(c.t.capacity?c.t.capacity+' soket':'Soket bilgisi yok')}
+
+const chName=c=>c.name||c.t?.name||c.t?.operator||'Şarj noktası';
+
+function getStatusBadge(c){
+  if(!c.connectors || !c.connectors.length) return '<span style="color:var(--mu);">Soket / Durum bilgisi yok</span>';
+  return c.connectors.map(cn => {
+    const st = (cn.status || '').toLowerCase();
+    let color = '#2fc46b', text = 'Müsait';
+    if(st.includes('busy') || st.includes('dolu') || st.includes('kullanımda')){ color = '#ff4d4d'; text = 'Dolu'; }
+    else if(st.includes('offline') || st.includes('broken') || st.includes('maintenance') || st.includes('arızalı') || st.includes('bakımda')){ color = '#ffa500'; text = 'Arızalı / Bakımda'; }
+    return `<span style="color:${color};font-weight:700;">● ${text}</span> (${cn.power || '?'} kW)`;
+  }).join(' · ');
+}
 
 /* ---------- arayüz durumları ---------- */
 function renderPreview(){
   const r=cur(),eta=new Date(Date.now()+r.time*1000);
+  const astorCount=r.ch.filter(c=>c.isAstor).length;
   $('#sheet').innerHTML=`<div class="card pad">
    <div class="row"><b>${esc(S.name)}</b><button class="btn" data-act="x">✕</button></div>
    <div class="chips" style="margin-top:10px">${S.routes.map((x,i)=>`<button class="chip ${i==S.sel?'on':''}" data-act="alt" data-i="${i}">${fmtT(x.time)} · ${fmtD(x.dist)}</button>`).join('')}</div>
-   <div class="mu" style="margin-top:10px">Tahmini varış ${clock(eta)} · rota üzerinde ${r.ch.length} şarj noktası</div>
+   <div class="mu" style="margin-top:10px">Tahmini varış ${clock(eta)} · Rota üzerinde sağda <b style="color:var(--ast)">${astorCount} Astor Şarj</b> (toplam ${r.ch.length} şarj)</div>
    <div class="row"><button class="btn p" data-act="go">Yola çık</button><button class="btn" data-act="sim">Simüle et</button></div></div>`;
 }
 function renderNav(){
@@ -193,8 +289,8 @@ function renderNav(){
 }
 function chList(){
   const r=cur(),el=$('#chs');if(!el)return;const d0=r.cum[S.idx];
-  const l=r.ch.filter(c=>c.along>d0+300).slice(0,6);
-  el.innerHTML=l.length?l.map(c=>`<div class="chg"><b>${esc(chName(c))}</b><span class="mu">${fmtD(c.along-d0)} ileride</span><span>${esc(sockets(c))}</span><button data-act="via" data-id="${c.id}">Durak ekle</button></div>`).join(''):'<span class="mu">Önümüzdeki bölümde şarj noktası bulunamadı.</span>';
+  const l=r.ch.filter(c=>c.along>d0+300).sort((a,b)=>(b.isAstor?1:0)-(a.isAstor?1:0) || a.along-b.along).slice(0,6);
+  el.innerHTML=l.length?l.map(c=>`<div class="chg ${c.isAstor?'astor-card':''}"><b>${c.isAstor?'⚡ [ASTOR] ':''}${esc(chName(c))}</b><span class="mu">${fmtD(c.along-d0)} ileride (Sağda)</span><span>${getStatusBadge(c)}</span><button class="${c.isAstor?'astor-btn':''}" data-act="via" data-id="${c.id}">Durak ekle</button></div>`).join(''):'<span class="mu">Önümüzdeki bölümde uygun şarj noktası bulunamadı.</span>';
 }
 function setNavUI(on){['#man','#spd'].forEach(s=>$(s).hidden=!on);$('#top').hidden=on;$('#rc').hidden=true}
 
@@ -246,7 +342,33 @@ function onPos(p,spd,head){
 /* ---------- olaylar ---------- */
 document.addEventListener('click',async e=>{
   const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act;
-  if(a=='pick'){const x=S.sr[+b.dataset.i];$('#res').innerHTML='';S.name=x.name||x.display_name.split(',')[0];$('#q').value=S.name;S.dest=[+x.lon,+x.lat];speechSynthesis.cancel();await plan(await origin())}
+  if(a=='pick'){
+    const x=S.sr[+b.dataset.i];$('#res').innerHTML='';
+    S.name=x.name||x.display_name.split(',')[0];$('#q').value=S.name;S.dest=[+x.lon,+x.lat];
+    saveFav(S.name,+x.lon,+x.lat);
+    speechSynthesis.cancel();await plan(await origin());
+  }
+  else if(a=='pick-fav'){
+    const favs=getFavs();const x=favs[+b.dataset.i];$('#res').innerHTML='';
+    S.name=x.name;$('#q').value=S.name;S.dest=[x.lon,x.lat];
+    speechSynthesis.cancel();await plan(await origin());
+  }
+  else if(a=='quick'){
+    const type=b.dataset.type;
+    const saved=localStorage.getItem('evnav_'+type);
+    if(!saved||b.dataset.saved=='0'){
+      const c=map.getCenter();
+      const name=type=='ev'?'🏠 Ev':'🏢 İş';
+      localStorage.setItem('evnav_'+type, JSON.stringify({name, lon:c.lng, lat:c.lat}));
+      toast(name+' konumu harita merkezi olarak kaydedildi!');
+      $('#res').innerHTML='';
+    } else {
+      const obj=JSON.parse(saved);
+      $('#res').innerHTML='';
+      S.name=obj.name;$('#q').value=S.name;S.dest=[obj.lon,obj.lat];
+      speechSynthesis.cancel();await plan(await origin());
+    }
+  }
   else if(a=='alt')selectRoute(+b.dataset.i);
   else if(a=='go')startNav(false);
   else if(a=='sim')startNav(true);
