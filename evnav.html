@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="tr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>EV Navigasyon - Kompakt Tasarım</title>
+<title>EV Navigasyon - Hibrit & Otomatik Güncellenen</title>
 <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
 <style>
 :root{--bg:#1b1c20;--pn:#2a2c33;--tx:#f4f4f1;--mu:#9a9ca4;--ac:#ffd21f;--ok:#2fc46b;--rt:#4a86ff;--ast:#ff7a00;--err:#ff4d4d;--warn:#ffa500}
@@ -70,8 +70,25 @@ button{font:inherit;color:inherit;cursor:pointer}
 <div id="sheet"></div>
 <div id="toast"></div>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="astor_stations.js"></script>
 <script>
+const ASTOR_STATIONS = [
+  {
+    "id": "d654b8e5-c95c-435e-b301-4c075740ab6e",
+    "name": "Acer Cave Hotel",
+    "lat": 38.62391771953468,
+    "lon": 34.864737563432726,
+    "address": "Hüseyin Galip Efendi Cd. No:11/1, 50650 Ortahisar/Ürgüp/Nevşehir",
+    "connectors": [
+      {
+        "power": 22,
+        "status": "available",
+        "transaction": null
+      }
+    ],
+    "isAstor": true
+  }
+];
+
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const S={routes:[],sel:0,dest:null,name:'',nav:false,sim:false,idx:0,said:{},voice:true,stations:[],mult:1,off:0,follow:true,pos:null,start:null,d:0,mk:[],lastDone:0,sr:[],viaName:null,activeViaStation:null};
@@ -202,10 +219,53 @@ async function reroute(p,via){
   }catch(e){toast(e.message)}
 }
 
-/* ---------- Canlı Durum & Sağ Şerit / Max 500m Filtreleme ---------- */
+/* ---------- Hibrit Canlı API + Yerleşik Veritabanı (Yeni istasyonlar otomatik gelir) ---------- */
+let liveAstorCache = null;
+
+async function getLiveAstorStations(){
+  if(liveAstorCache) return liveAstorCache;
+  try {
+    const res = await fetch('https://corsproxy.io/?' + encodeURIComponent('https://map-api.echargo.com/api/app/list'), {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({pageNumber:1, count:10000, isActive:null, displayName:null, connectorType:null, cityId:null, countyId:null})
+    });
+    const data = await res.json();
+    if(data.state === 0 && data.result) {
+      const items = data.result.items || data.result;
+      const stationsMap = {};
+      items.forEach(s => {
+        const locId = s.locationId || s.id;
+        if(!stationsMap[locId]) {
+          stationsMap[locId] = {
+            id: locId,
+            name: s.locationName || s.displayName || 'Astor Şarj',
+            lat: s.latitude,
+            lon: s.longitude,
+            address: s.address,
+            connectors: [],
+            isAstor: true
+          };
+        }
+        (s.connectors || []).forEach(c => {
+          stationsMap[locId].connectors.push({
+            power: c.power,
+            status: c.connectorChargingStateDisplayName,
+            transaction: c.transaction
+          });
+        });
+      });
+      liveAstorCache = Object.values(stationsMap);
+      return liveAstorCache;
+    }
+  } catch(e) {}
+  // Fallback to embedded ASTOR_STATIONS if offline or CORS proxy blocked
+  return (typeof ASTOR_STATIONS !== 'undefined') ? ASTOR_STATIONS : [];
+}
+
 async function fetchCh(r){
-  toast('Şarj istasyonları ve durumları güncelleniyor…');
-  const astorList = (typeof ASTOR_STATIONS !== 'undefined') ? ASTOR_STATIONS : [];
+  toast('Şarj istasyonları ve canlı durumlar güncelleniyor…');
+  const astorList = await getLiveAstorStations();
 
   const sp=Math.max(2000,r.dist/150);let last=-1e9;const c=[];
   r.pts.forEach((p,i)=>{if(r.cum[i]-last>=sp){last=r.cum[i];c.push(p[1].toFixed(4),p[0].toFixed(4))}});
@@ -277,7 +337,6 @@ function placeCh(r){
 
 const chName=c=>c.name||c.t?.name||c.t?.operator||'Şarj noktası';
 
-/* Kompakt kart görünümü (ekranı doldurmaz, özet sunar) */
 function getCompactSocketSummary(c){
   if(!c.connectors || !c.connectors.length) return '<span style="color:#2fc46b;font-weight:600;">● Müsait</span>';
   let available = 0, busy = 0, broken = 0, power = '';
@@ -297,7 +356,6 @@ function getCompactSocketSummary(c){
   return `<div style="font-size:11px;margin-top:2px;">${parts.join(' · ')} <span class="mu">(${power})</span></div>`;
 }
 
-/* Detaylı görünüm (Harita Popup penceresi için) */
 function getFullSocketDetail(c){
   if(!c.connectors || !c.connectors.length) return '<div style="color:#2fc46b;font-weight:700;margin-top:2px;">● Müsait (Hızlı Soket)</div>';
   return c.connectors.map((cn, idx) => {
@@ -322,16 +380,11 @@ function getViaSocketSummary(c){
 setInterval(async () => {
   if(!S.routes.length || !cur() || !cur().ch.length) return;
   try {
-    const res = await fetch('https://corsproxy.io/?' + encodeURIComponent('https://map-api.echargo.com/api/app/list'), {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({pageNumber:1, count:1000, isActive:null, displayName:null, connectorType:null, cityId:null, countyId:null})
-    });
-    const data = await res.json();
-    if(data.state === 0 && data.result) {
-      const items = data.result.items || data.result;
+    const live = await getLiveAstorStations();
+    if(live && live.length) {
+      liveAstorCache = live;
       const statusMap = new Map();
-      items.forEach(s => statusMap.set(s.id, s.connectors));
+      live.forEach(s => statusMap.set(s.id, s.connectors));
 
       let updated = false;
       cur().ch.forEach(ch => {
